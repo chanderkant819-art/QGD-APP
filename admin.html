@@ -1,0 +1,495 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUICK GO DIGITAL (QGD) — Admin Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased" x-data="qgdAdmin()" x-init="init()">
+
+  <!-- ADMIN PIN LOCK SCREEN -->
+  <div x-show="locked" class="min-h-screen flex items-center justify-center p-4 bg-slate-950">
+    <form @submit.prevent="unlockAdmin()" class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl">
+      <div class="text-center space-y-1">
+        <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-extrabold uppercase">Protected Admin</span>
+        <h1 class="text-xl font-black text-white">QGD Admin Unlock</h1>
+        <p class="text-xs text-slate-400">Default PIN: <span class="font-mono text-amber-300">2026</span></p>
+      </div>
+      <input type="password" x-model="pinInput" required placeholder="Enter Admin PIN"
+             class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" />
+      <p x-show="pinError" x-text="pinError" class="text-xs text-rose-400 font-semibold"></p>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">
+        Unlock Command Center
+      </button>
+    </form>
+  </div>
+
+  <div x-show="!locked" class="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+    <!-- TOP HEADER -->
+    <header class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[11px] font-extrabold uppercase">Command Center</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-bold">100 Coins = Rs. 1</span>
+        </div>
+        <h1 class="text-2xl font-black text-white mt-1">QUICK GO DIGITAL (QGD) — Admin Panel</h1>
+        <p class="text-xs text-slate-400">Per-User Wallet Sync, UTR Approvals, Affiliate (Rs.299/mo), Digital Shop (Rs.499/mo), Payouts & Audit Log</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" @click="changeAdminPin()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold">Change PIN</button>
+        <button type="button" @click="exportCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Export CSV</button>
+        <button type="button" @click="refreshAll()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Refresh</button>
+        <button type="button" @click="lockAdmin()" class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold">Lock</button>
+      </div>
+    </header>
+
+    <!-- 6 KPI CARDS -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Total Customers</div>
+        <div class="text-2xl font-black text-white mt-1" x-text="customers.length"></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Active Affiliates</div>
+        <div class="text-2xl font-black text-emerald-400 mt-1" x-text="customers.filter(c => c.isAffiliate).length"></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Digital Shops</div>
+        <div class="text-2xl font-black text-indigo-400 mt-1" x-text="customers.filter(c => c.hasDigitalShop).length"></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Pending UTRs</div>
+        <div class="text-2xl font-black text-amber-400 mt-1" x-text="pendingUtrCount()"></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Total Coins Pool</div>
+        <div class="text-xl font-black text-amber-300 mt-1"><span x-text="totalCoinsPool()"></span> <span class="text-xs text-slate-400">(Rs.<span x-text="(totalCoinsPool()/100).toFixed(0)"></span>)</span></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] text-slate-400 uppercase">Monthly Revenue</div>
+        <div class="text-2xl font-black text-amber-400 mt-1">Rs. <span x-text="monthlyRevenue()"></span></div>
+      </div>
+    </div>
+
+    <!-- ADMIN TABS -->
+    <div class="flex gap-2 overflow-x-auto pb-1">
+      <button type="button" @click="adminTab = 'customers'" :class="adminTab === 'customers' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">Customers & UTRs</button>
+      <button type="button" @click="adminTab = 'wallet_ops'" :class="adminTab === 'wallet_ops' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">Coin Withdrawals (<span x-text="withdrawQueue().length"></span>)</button>
+      <button type="button" @click="adminTab = 'broadcast'" :class="adminTab === 'broadcast' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">Broadcast & Notice</button>
+      <button type="button" @click="adminTab = 'analytics_log'" :class="adminTab === 'analytics_log' ? 'bg-purple-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">Analytics & Audit Log (<span x-text="auditLogs.length"></span>)</button>
+    </div>
+
+    <!-- TAB 1: CUSTOMERS & UTRs -->
+    <section x-show="adminTab === 'customers'" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+          <input type="text" x-model.trim="search" placeholder="Search Name, Mobile, Shop, City, GST, UTR..."
+                 class="w-full sm:w-80 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" @click="filterMode = 'ALL'" :class="filterMode === 'ALL' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'" class="px-3 py-1.5 rounded-xl text-xs font-bold">All</button>
+          <button type="button" @click="filterMode = 'PENDING_UTR'" :class="filterMode === 'PENDING_UTR' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'" class="px-3 py-1.5 rounded-xl text-xs font-bold">Pending UTR</button>
+          <button type="button" @click="filterMode = 'AFFILIATE'" :class="filterMode === 'AFFILIATE' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'" class="px-3 py-1.5 rounded-xl text-xs font-bold">Affiliates</button>
+          <button type="button" @click="filterMode = 'SHOP'" :class="filterMode === 'SHOP' ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-300'" class="px-3 py-1.5 rounded-xl text-xs font-bold">Digital Shops</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-slate-400">Selected (<span x-text="selectedIds.length"></span>):</span>
+          <button type="button" @click="bulkToggle('isAffiliate', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 font-bold">Bulk Affiliate On</button>
+          <button type="button" @click="bulkToggle('hasDigitalShop', true)" class="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 font-bold">Bulk Shop On</button>
+          <button type="button" @click="bulkGrantCoins(500)" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">+500 Coins</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/80 text-slate-400 border-b border-slate-800 uppercase">
+            <tr>
+              <th class="py-3 px-3"><input type="checkbox" @change="toggleSelectAll($event.target.checked)" /></th>
+              <th class="py-3 px-3">Customer</th>
+              <th class="py-3 px-3">Business & Category</th>
+              <th class="py-3 px-3">Coins & Ref</th>
+              <th class="py-3 px-3">Payment / UTR</th>
+              <th class="py-3 px-3">Subscriptions</th>
+              <th class="py-3 px-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/80">
+            <template x-for="c in filteredCustomers()" :key="c.id">
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3"><input type="checkbox" :checked="selectedIds.includes(c.id)" @change="toggleSelectOne(c.id)" /></td>
+                <td class="py-3 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-full bg-indigo-600 text-white font-black flex items-center justify-center shrink-0 overflow-hidden">
+                      <img x-show="c.avatar" :src="c.avatar" class="w-full h-full object-cover" />
+                      <span x-show="!c.avatar" x-text="(c.name || 'U').slice(0,1).toUpperCase()"></span>
+                    </div>
+                    <div>
+                      <div class="font-bold text-white" x-text="c.name || 'User'"></div>
+                      <div class="text-slate-400">+91 <span x-text="c.phone"></span></div>
+                      <div class="text-[10px] text-slate-500" x-text="c.role || 'Shopkeeper'"></div>
+                    </div>
+                  </div>
+                </td>
+                <td class="py-3 px-3">
+                  <div class="font-bold text-slate-200" x-text="c.shopName || '-'"></div>
+                  <div class="text-indigo-300 text-[11px]" x-text="c.businessCategory || 'General'"></div>
+                  <div class="text-slate-500 text-[11px]"><span x-text="c.city || '-'"></span> • PIN <span x-text="c.pincode || '-'"></span></div>
+                </td>
+                <td class="py-3 px-3">
+                  <div class="font-extrabold text-amber-300"><span x-text="c.coins || 0"></span> Coins <span class="text-[10px] text-slate-400">(Rs.<span x-text="((c.coins||0)/100).toFixed(2)"></span>)</span></div>
+                  <div class="text-[11px] text-slate-400 font-mono">Code: <span x-text="c.myReferralCode || '-'"></span></div>
+                  <div class="text-[10px] text-slate-500">Ref By: <span x-text="c.referredBy || '-'"></span></div>
+                </td>
+                <td class="py-3 px-3">
+                  <div class="font-bold" :class="(c.paymentStatus || '').includes('Pending') ? 'text-amber-400' : ((c.paymentStatus || '').includes('Approved') ? 'text-emerald-400' : 'text-slate-400')"
+                       x-text="c.paymentStatus || 'Unpaid'"></div>
+                  <div class="text-[11px] font-mono text-slate-300">UTR: <span x-text="c.utr || '-'"></span></div>
+                  <div class="text-[10px] text-slate-500">Items: <span x-text="c.productsCount || 0"></span> • Orders: <span x-text="c.ordersCount || 0"></span></div>
+                </td>
+                <td class="py-3 px-3 space-y-1">
+                  <div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          :class="c.isAffiliate ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'"
+                          x-text="c.isAffiliate ? 'Affiliate On' : 'Affiliate Off'"></span>
+                  </div>
+                  <div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          :class="c.hasDigitalShop ? 'bg-indigo-500/20 text-indigo-300' : 'bg-slate-800 text-slate-400'"
+                          x-text="c.hasDigitalShop ? 'Shop On' : 'Shop Off'"></span>
+                  </div>
+                  <div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="c.hasWebsite ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'" x-text="c.hasWebsite ? 'Website On' : 'Website Off'"></span>
+                  </div>
+                </td>
+                <td class="py-3 px-3">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" @click="toggleField(c.id, 'isAffiliate')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Affiliate</button>
+                    <button type="button" @click="toggleField(c.id, 'hasDigitalShop')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Shop</button>
+                    <button type="button" @click="toggleField(c.id, 'hasWebsite')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold">Web Rs.2999</button>
+                    <button type="button" @click="enableBothAndApprove(c.id)" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">Both On</button>
+                    <button type="button" @click="adjustCustomerCoins(c.id, 500)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold">+500c</button>
+                    <button type="button" @click="removeCustomer(c.id)" class="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-bold">Remove</button>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: PER-USER COIN WITHDRAWAL & PAYOUT QUEUE -->
+    <section x-show="adminTab === 'wallet_ops'" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Per-User Coin Withdrawal & Payout Queue</h2>
+            <p class="text-xs text-slate-400">100 Coins = Rs. 1 • Minimum Withdrawal: 10,000 Coins (Rs. 100)</p>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold">Pending Payouts: <span x-text="withdrawQueue().length"></span></span>
+        </div>
+
+        <div class="divide-y divide-slate-800 text-xs">
+          <template x-for="w in withdrawQueue()" :key="w.customerId + '_' + w.tx.id">
+            <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-white"><span x-text="w.customerName"></span> (+91 <span x-text="w.phone"></span>) — <span class="text-amber-300" x-text="w.tx.title"></span></div>
+                <div class="text-slate-400" x-text="(w.tx.meta || '') + ' • ' + w.tx.date"></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 font-bold" x-text="w.tx.status"></span>
+                <button type="button" @click="markWithdrawalPaid(w.customerId, w.tx.id)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Mark Paid</button>
+                <button type="button" @click="refundWithdrawal(w.customerId, w.tx.id, Math.abs(w.tx.delta))" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold">Reject & Refund</button>
+              </div>
+            </div>
+          </template>
+          <div x-show="withdrawQueue().length === 0" class="py-8 text-center text-slate-500">No pending coin withdrawals.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BROADCAST & NOTICE -->
+    <section x-show="adminTab === 'broadcast'" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <h2 class="text-lg font-extrabold text-white">WhatsApp Broadcast & Customer App Notice</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="space-y-3">
+          <label class="block text-xs font-bold text-slate-400">Live App Notice Banner (Syncs to User App)</label>
+          <div class="flex gap-2">
+            <input type="text" x-model.trim="appNotice" placeholder="Announcement shown inside customer workspace..."
+                   class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+            <button type="button" @click="saveAppNotice()" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Publish Notice</button>
+          </div>
+          <label class="block text-xs font-bold text-slate-400 pt-2">WhatsApp Broadcast Message</label>
+          <textarea x-model="broadcastText" rows="4" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"></textarea>
+          <div class="flex gap-2">
+            <button type="button" @click="copyBroadcast()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Copy Broadcast</button>
+            <a :href="'https://wa.me/?text=' + encodeURIComponent(broadcastText)" target="_blank" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Open WhatsApp</a>
+          </div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
+          <div class="font-bold text-amber-300">Quick Broadcast Presets</div>
+          <button type="button" @click="broadcastText = 'Namaste! QUICK GO DIGITAL (QGD) par apna UTR jaldi submit karein taaki Affiliate (Rs.299/mo) ya Digital Shop (Rs.499/mo) turant activate ho sake.'" class="block w-full text-left p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200">1. UTR Verification Reminder</button>
+          <button type="button" @click="broadcastText = 'Namaste! Ab QGD Coin Wallet mein 100 Coins = Rs. 1 ke hisaab se earn & buy karein, aur min 10,000 coins (Rs.100) par withdrawal request bhejein.'" class="block w-full text-left p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200">2. Coin Wallet & Withdrawal Update</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ANALYTICS & AUDIT LOG -->
+    <section x-show="adminTab === 'analytics_log'" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-bold text-white">Category Distribution</h2>
+        <template x-for="row in categoryBreakdown()" :key="row.label">
+          <div class="flex items-center justify-between text-xs py-2 border-b border-slate-800">
+            <span class="font-semibold text-slate-200" x-text="row.label"></span>
+            <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold" x-text="row.count + ' users'"></span>
+          </div>
+        </template>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-bold text-white">Admin Audit Trail</h2>
+        <div class="divide-y divide-slate-800 text-xs max-h-80 overflow-y-auto">
+          <template x-for="lg in auditLogs" :key="lg.id">
+            <div class="py-2">
+              <div class="font-semibold text-slate-200" x-text="lg.msg"></div>
+              <div class="text-[10px] text-slate-500" x-text="lg.time"></div>
+            </div>
+          </template>
+          <div x-show="auditLogs.length === 0" class="py-6 text-center text-slate-500">No audit logs yet.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function qgdAdmin() {
+      return {
+        locked: true,
+        pinInput: '',
+        pinError: '',
+        adminTab: 'customers',
+        search: '',
+        filterMode: 'ALL',
+        selectedIds: [],
+        customers: [],
+        auditLogs: [],
+        appNotice: 'Welcome to QUICK GO DIGITAL (QGD)! 100 Coins = Rs. 1 • Min Withdrawal 10,000 Coins.',
+        broadcastText: 'Namaste! QUICK GO DIGITAL (QGD) par apna catalogue, orders aur coin wallet update karein.',
+
+        init() {
+          this.refreshAll();
+          window.addEventListener('storage', () => this.refreshAll());
+        },
+
+        currentPin() {
+          return localStorage.getItem('qgd_admin_pin') || '2026';
+        },
+
+        unlockAdmin() {
+          if (String(this.pinInput).trim() === this.currentPin()) {
+            this.locked = false;
+            this.pinError = '';
+            this.pinInput = '';
+            this.logAction('Admin unlocked session');
+          } else {
+            this.pinError = 'Galat PIN! Default PIN 2026 hai.';
+          }
+        },
+
+        lockAdmin() {
+          this.locked = true;
+          this.pinInput = '';
+        },
+
+        changeAdminPin() {
+          const next = prompt('Naya Admin PIN daalein (4+ digits):', this.currentPin());
+          if (next && String(next).trim().length >= 4) {
+            localStorage.setItem('qgd_admin_pin', String(next).trim());
+            this.logAction('Admin PIN updated');
+            alert('Admin PIN update ho gaya!');
+          }
+        },
+
+        refreshAll() {
+          try {
+            this.customers = JSON.parse(localStorage.getItem('qgd_admin_customers') || '[]');
+            this.auditLogs = JSON.parse(localStorage.getItem('qgd_admin_logs') || '[]');
+            const n = localStorage.getItem('qgd_app_notice');
+            if (n !== null) this.appNotice = n;
+          } catch (e) {}
+        },
+
+        saveAppNotice() {
+          localStorage.setItem('qgd_app_notice', this.appNotice);
+          this.logAction('Updated App Notice banner');
+          alert('App notice publish ho gaya!');
+        },
+
+        logAction(msg) {
+          this.auditLogs.unshift({ id: 'LOG_' + Date.now(), msg, time: new Date().toLocaleString('en-IN') });
+          localStorage.setItem('qgd_admin_logs', JSON.stringify(this.auditLogs.slice(0, 100)));
+        },
+
+        saveCustomers() {
+          localStorage.setItem('qgd_admin_customers', JSON.stringify(this.customers));
+        },
+
+        pendingUtrCount() {
+          return this.customers.filter(c => (c.paymentStatus || '').toLowerCase().includes('pending')).length;
+        },
+
+        totalCoinsPool() {
+          return this.customers.reduce((s, c) => s + (Number(c.coins) || 0), 0);
+        },
+
+        monthlyRevenue() {
+          return this.customers.reduce((s, c) => s + (c.isAffiliate ? 299 : 0) + (c.hasDigitalShop ? 499 : 0) + (c.hasWebsite ? 2999 : 0), 0);
+        },
+
+        filteredCustomers() {
+          const q = this.search.toLowerCase();
+          return this.customers.filter(c => {
+            if (this.filterMode === 'PENDING_UTR' && !(c.paymentStatus || '').toLowerCase().includes('pending')) return false;
+            if (this.filterMode === 'AFFILIATE' && !c.isAffiliate) return false;
+            if (this.filterMode === 'SHOP' && !c.hasDigitalShop) return false;
+            if (!q) return true;
+            return [c.name, c.phone, c.shopName, c.city, c.gstin, c.utr, c.businessCategory]
+              .some(v => String(v || '').toLowerCase().includes(q));
+          });
+        },
+
+        toggleSelectAll(checked) {
+          this.selectedIds = checked ? this.filteredCustomers().map(c => c.id) : [];
+        },
+
+        toggleSelectOne(id) {
+          if (this.selectedIds.includes(id)) this.selectedIds = this.selectedIds.filter(x => x !== id);
+          else this.selectedIds.push(id);
+        },
+
+        toggleField(id, field) {
+          const c = this.customers.find(x => x.id === id);
+          if (!c) return;
+          c[field] = !c[field];
+          c.paymentStatus = 'Approved';
+          this.saveCustomers();
+          this.logAction(`Toggled ${field} for ${c.name || c.phone}`);
+        },
+
+        enableBothAndApprove(id) {
+          const c = this.customers.find(x => x.id === id);
+          if (!c) return;
+          c.isAffiliate = true;
+          c.hasDigitalShop = true;
+          c.paymentStatus = 'Approved';
+          this.saveCustomers();
+          this.logAction(`Enabled Both Affiliate + Shop & Approved ${c.name || c.phone}`);
+        },
+
+        adjustCustomerCoins(id, delta) {
+          const c = this.customers.find(x => x.id === id);
+          if (!c) return;
+          c.coins = Math.max(0, (Number(c.coins) || 0) + Number(delta));
+          c.walletHistory = Array.isArray(c.walletHistory) ? c.walletHistory : [];
+          c.walletHistory.unshift({ id: 'ADM_' + Date.now(), title: 'Admin Bonus Credit', delta: Number(delta), date: new Date().toLocaleString('en-IN'), status: 'Credited' });
+          this.saveCustomers();
+          this.logAction(`Added +${delta} coins to ${c.name || c.phone}`);
+        },
+
+        bulkToggle(field, val) {
+          if (!this.selectedIds.length) return;
+          this.customers.forEach(c => {
+            if (this.selectedIds.includes(c.id)) {
+              c[field] = val;
+              c.paymentStatus = 'Approved';
+            }
+          });
+          this.saveCustomers();
+          this.logAction(`Bulk set ${field}=${val} for ${this.selectedIds.length} users`);
+          this.selectedIds = [];
+        },
+
+        bulkGrantCoins(amt) {
+          if (!this.selectedIds.length) return;
+          this.customers.forEach(c => {
+            if (this.selectedIds.includes(c.id)) c.coins = (Number(c.coins) || 0) + amt;
+          });
+          this.saveCustomers();
+          this.logAction(`Bulk granted +${amt} coins to ${this.selectedIds.length} users`);
+          this.selectedIds = [];
+        },
+
+        removeCustomer(id) {
+          const target = this.customers.find(x => x.id === id);
+          this.customers = this.customers.filter(x => x.id !== id);
+          this.saveCustomers();
+          this.logAction(`Removed customer ${target ? (target.name || target.phone) : id}`);
+        },
+
+        withdrawQueue() {
+          const items = [];
+          this.customers.forEach(c => {
+            (c.walletHistory || []).forEach(tx => {
+              if ((tx.status || '').includes('Pending')) {
+                items.push({ customerId: c.id, customerName: c.name || 'User', phone: c.phone || '', tx });
+              }
+            });
+          });
+          return items;
+        },
+
+        markWithdrawalPaid(customerId, txId) {
+          const c = this.customers.find(x => x.id === customerId);
+          if (!c) return;
+          const tx = (c.walletHistory || []).find(h => h.id === txId);
+          if (!tx) return;
+          tx.status = 'Paid';
+          this.saveCustomers();
+          this.logAction(`Marked withdrawal Paid for ${c.name || c.phone}: ${tx.title}`);
+        },
+
+        refundWithdrawal(customerId, txId, coinsAmt) {
+          const c = this.customers.find(x => x.id === customerId);
+          if (!c) return;
+          const tx = (c.walletHistory || []).find(h => h.id === txId);
+          if (!tx) return;
+          tx.status = 'Rejected & Refunded';
+          c.coins = (Number(c.coins) || 0) + Number(coinsAmt || 0);
+          this.saveCustomers();
+          this.logAction(`Refunded ${coinsAmt} coins to ${c.name || c.phone}`);
+        },
+
+        categoryBreakdown() {
+          const map = {};
+          this.customers.forEach(c => {
+            const k = c.businessCategory || 'General';
+            map[k] = (map[k] || 0) + 1;
+          });
+          return Object.entries(map).map(([label, count]) => ({ label, count }));
+        },
+
+        copyBroadcast() {
+          if (navigator.clipboard) navigator.clipboard.writeText(this.broadcastText).catch(() => {});
+        },
+
+        exportCsv() {
+          const headers = ['Name', 'Phone', 'Shop', 'Category', 'Coins', 'UTR', 'Status', 'Affiliate', 'DigitalShop'];
+          const rows = this.customers.map(c => [
+            c.name, c.phone, c.shopName, c.businessCategory, c.coins || 0, c.utr || '', c.paymentStatus || '', c.isAffiliate ? 'Yes' : 'No', c.hasDigitalShop ? 'Yes' : 'No'
+          ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+          const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'QGD_Admin_Customers.csv';
+          a.click();
+        }
+      };
+    }
+  </script>
+</body>
+</html>
+
+
+
