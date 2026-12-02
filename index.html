@@ -1,0 +1,1575 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUICK GO DIGITAL (QGD) — Global Multi-Category Business Suite</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased" x-data="qgdApp()" x-init="init()">
+
+  <!-- STEP 1: FIRST-SCREEN LANGUAGE SELECTION GATE -->
+  <div x-show="!setup.languageChosen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900">
+    <div class="w-full max-w-xl bg-white rounded-2xl shadow-2xl p-6 space-y-5">
+      <div class="text-center space-y-1">
+        <span class="inline-block px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-extrabold uppercase">Step 1 of 2 • Global Language</span>
+        <h1 class="text-2xl font-extrabold text-slate-900" x-text="t('chooseLanguageTitle')"></h1>
+        <p class="text-xs text-slate-500" x-text="t('chooseLanguageSub')"></p>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <template x-for="lang in languages" :key="lang.code">
+          <button type="button" @click="selectLanguage(lang.code)"
+                  :class="uiLang === lang.code ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-500' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                  class="p-3.5 rounded-xl border text-left transition">
+            <div class="font-bold text-sm text-slate-900" x-text="lang.native"></div>
+            <div class="text-xs text-slate-500" x-text="lang.label"></div>
+          </button>
+        </template>
+      </div>
+
+      <button type="button" @click="confirmLanguageGate()"
+              class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg">
+        <span x-text="t('continueToCategory')"></span> ->
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 2: FIRST-SCREEN CATEGORY SELECTION GATE -->
+  <div x-show="setup.languageChosen && !setup.categoryChosen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950">
+    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl p-6 space-y-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold uppercase">Step 2 of 2 • Category</span>
+        <button type="button" @click="setup.languageChosen = false" class="text-xs font-semibold text-indigo-600 hover:underline">
+          <- Change Language
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <h2 class="text-xl font-extrabold text-slate-900" x-text="t('chooseCategoryTitle')"></h2>
+        <p class="text-xs text-slate-500" x-text="t('chooseCategorySub')"></p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        <template x-for="cat in businessCategories" :key="cat.id">
+          <button type="button" @click="selectBusinessCategory(cat.id)"
+                  :class="selectedBusinessCategory === cat.id ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-500' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                  class="p-3.5 rounded-xl border text-left space-y-1 transition">
+            <div class="font-bold text-sm text-slate-900" x-text="cat.title"></div>
+            <div class="text-[11px] text-slate-500" x-text="cat.hint"></div>
+          </button>
+        </template>
+      </div>
+
+      <button type="button" @click="confirmCategoryGate()"
+              class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg">
+        <span x-text="t('continueToLogin')"></span> ->
+      </button>
+    </div>
+  </div>
+
+  <!-- LOGIN / ONBOARDING SCREEN -->
+  <div x-show="setup.languageChosen && setup.categoryChosen && !user.loggedIn" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900">
+    <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl p-6 space-y-5">
+      <div class="flex items-center justify-between text-xs">
+        <button type="button" @click="setup.languageChosen = false" class="text-indigo-600 font-semibold hover:underline">Language</button>
+        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 font-bold text-slate-700" x-text="currentBusinessCategoryLabel()"></span>
+        <button type="button" @click="setup.categoryChosen = false" class="text-indigo-600 font-semibold hover:underline">Category</button>
+      </div>
+
+      <div class="text-center space-y-1">
+        <div class="flex flex-col items-center gap-2">
+          <div class="w-16 h-16 rounded-full bg-indigo-600 text-white font-black text-lg flex items-center justify-center overflow-hidden border-2 border-indigo-200">
+            <img x-show="loginForm.avatar" :src="loginForm.avatar" alt="Profile" class="w-full h-full object-cover" />
+            <span x-show="!loginForm.avatar">QGD</span>
+          </div>
+          <label class="text-xs font-semibold text-indigo-600 cursor-pointer hover:underline">
+            Upload Profile Photo
+            <input type="file" accept="image/*" @change="handleAvatarUpload($event, 'login')" class="hidden" />
+          </label>
+        </div>
+        <h1 class="text-xl font-extrabold text-slate-900">QUICK GO DIGITAL</h1>
+        <p class="text-xs text-slate-500">Multi-Catalog • App Shop • Coin Wallet (100 = Rs.1) • Buyers • Khata • Referral</p>
+      </div>
+
+      <form @submit.prevent="loginUser()" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Full Name *</label>
+            <input type="text" x-model.trim="loginForm.name" required placeholder="e.g. Chander Kant"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mobile Number *</label>
+            <div class="flex">
+              <span class="inline-flex items-center px-2.5 rounded-l-xl border border-r-0 border-slate-300 bg-slate-50 text-sm font-medium text-slate-600">+91</span>
+              <input type="tel" x-model.trim="loginForm.phone" required pattern="[0-9]{10}" maxlength="10"
+                     placeholder="8851944668"
+                     class="w-full px-3 py-2 rounded-r-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Shop / Business Name *</label>
+            <input type="text" x-model.trim="loginForm.shopName" required placeholder="e.g. Nisha Enterprises"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Referral Code (Optional)</label>
+            <input type="text" x-model.trim="loginForm.referredBy" placeholder="e.g. QGD-8851"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm uppercase outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">City / Area</label>
+            <input type="text" x-model.trim="loginForm.city" placeholder="New Delhi"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Pincode</label>
+            <input type="text" x-model.trim="loginForm.pincode" maxlength="6" placeholder="110070"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Account Type</label>
+            <select x-model="loginForm.role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Shopkeeper">Shopkeeper</option>
+              <option value="WhatsApp Reseller">WhatsApp Reseller</option>
+              <option value="Wholesaler">Wholesaler</option>
+              <option value="Artisan / Maker">Artisan / Maker</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">GSTIN (Optional)</label>
+            <input type="text" x-model.trim="loginForm.gstin" maxlength="15" placeholder="07XXXXX1234X1Z5"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm uppercase outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Full Address</label>
+            <input type="text" x-model.trim="loginForm.address" placeholder="Street, Landmark, Market..."
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <p x-show="loginError" x-text="loginError" class="text-xs text-red-600 font-semibold"></p>
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg">
+          <span x-text="t('launchWorkspace')"></span> ->
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div x-show="user.loggedIn" class="min-h-screen flex flex-col">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center overflow-hidden shrink-0 border border-slate-200">
+            <img x-show="user.avatar" :src="user.avatar" :alt="user.name" class="w-full h-full object-cover" />
+            <span x-show="!user.avatar">QGD</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-base sm:text-lg text-slate-900 truncate" x-text="shop.shopName || user.shopName"></span>
+              <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-slate-100 text-slate-700" x-text="currentBusinessCategoryLabel()"></span>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-900" x-text="wallet.coins + ' Coins (Rs.' + coinsToRupees(wallet.coins) + ')'"></span>
+              <span x-show="user.isAffiliate" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-100 text-emerald-700">Affiliate / Mo</span>
+              <span x-show="user.hasDigitalShop" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-indigo-100 text-indigo-700">Digital Shop / Mo</span>
+            </div>
+            <p class="text-xs text-slate-500 truncate">
+              <span x-text="user.name"></span> • +91 <span x-text="user.phone"></span> • <span x-text="user.city || 'India'"></span>
+            </p>
+          </div>
+        </div>
+
+        <!-- COMPACT LANGUAGE SWITCHER -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 leading-tight text-[11px] shrink-0">
+          <div class="font-bold text-slate-700" x-text="t('quickLangLabel')"></div>
+          <div class="flex items-center gap-1 mt-0.5">
+            <button type="button" @click="selectLanguage('en')" :class="uiLang === 'en' ? 'text-indigo-700 underline font-extrabold' : 'text-slate-500'">EN</button>
+            <span>•</span>
+            <button type="button" @click="selectLanguage('hi')" :class="uiLang === 'hi' ? 'text-indigo-700 underline font-extrabold' : 'text-slate-500'">हिन्दी</button>
+            <span>•</span>
+            <button type="button" @click="selectLanguage('hinglish')" :class="uiLang === 'hinglish' ? 'text-indigo-700 underline font-extrabold' : 'text-slate-500'">Hinglish</button>
+            <span>•</span>
+            <button type="button" @click="selectLanguage('es')" :class="uiLang === 'es' ? 'text-indigo-700 underline font-extrabold' : 'text-slate-500'">ES</button>
+            <span>•</span>
+            <button type="button" @click="selectLanguage('ar')" :class="uiLang === 'ar' ? 'text-indigo-700 underline font-extrabold' : 'text-slate-500'">AR</button>
+          </div>
+          <div class="text-[10px] text-emerald-700 font-semibold" x-text="currentLanguageName()"></div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" @click="cartOpen = true" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950">
+            Cart (<span x-text="cartCount()"></span>)
+          </button>
+          <button type="button" @click="logoutUser()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">
+            Logout
+          </button>
+        </div>
+      </div>
+
+      <!-- GROUPED NAVIGATION -->
+      <div class="max-w-6xl mx-auto px-4 py-2 border-t border-slate-100 space-y-2">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" @click="navGroup = 'shop'" :class="navGroup === 'shop' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="px-3 py-1 rounded-full font-bold">1. Catalog & Shop</button>
+          <button type="button" @click="navGroup = 'hisab'" :class="navGroup === 'hisab' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="px-3 py-1 rounded-full font-bold">2. Buyers & Khata</button>
+          <button type="button" @click="navGroup = 'growth'" :class="navGroup === 'growth' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="px-3 py-1 rounded-full font-bold">3. Coins & Growth</button>
+          <button type="button" @click="navGroup = 'tools'" :class="navGroup === 'tools' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="px-3 py-1 rounded-full font-bold">4. Tools & Profile</button>
+        </div>
+
+        <div x-show="navGroup === 'shop'" class="flex gap-2 overflow-x-auto">
+          <button type="button" @click="activeTab = 'catalog'" :class="activeTab === 'catalog' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap"><span x-text="t('tabCatalog')"></span> (<span x-text="currentProducts().length"></span>)</button>
+          <button type="button" @click="activeTab = 'appshop'" :class="activeTab === 'appshop' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">App Shop (<span x-text="appShopFeed().length"></span>)</button>
+          <button type="button" @click="activeTab = 'website'" :class="activeTab === 'website' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Website (Rs.2999/mo)</button>
+          <button type="button" @click="activeTab = 'orders'" :class="activeTab === 'orders' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Orders (<span x-text="orders.length"></span>)</button>
+        </div>
+
+        <div x-show="navGroup === 'hisab'" class="flex gap-2 overflow-x-auto">
+          <button type="button" @click="activeTab = 'buyers'" :class="activeTab === 'buyers' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Buyers (<span x-text="buyers.length"></span>)</button>
+          <button type="button" @click="activeTab = 'khata'" :class="activeTab === 'khata' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Khata (<span x-text="khataEntries.length"></span>)</button>
+          <button type="button" @click="activeTab = 'expenses'" :class="activeTab === 'expenses' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Expenses & Team</button>
+        </div>
+
+        <div x-show="navGroup === 'growth'" class="flex gap-2 overflow-x-auto">
+          <button type="button" @click="activeTab = 'wallet'" :class="activeTab === 'wallet' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Coin Wallet (<span x-text="wallet.coins"></span>)</button>
+          <button type="button" @click="activeTab = 'referral'" :class="activeTab === 'referral' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Referral Bonus</button>
+          <button type="button" @click="activeTab = 'templates'" :class="activeTab === 'templates' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">WA Scripts</button>
+          <button type="button" @click="activeTab = 'subscriptions'" :class="activeTab === 'subscriptions' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Plans (Rs. 299/mo)</button>
+        </div>
+
+        <div x-show="navGroup === 'tools'" class="flex gap-2 overflow-x-auto">
+          <button type="button" @click="activeTab = 'tools'" :class="activeTab === 'tools' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">PDF, QR & Backup</button>
+          <button type="button" @click="activeTab = 'shop'" :class="activeTab === 'shop' ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-bold' : 'border-transparent text-slate-600'" class="py-1.5 px-3 text-xs sm:text-sm border-b-2 rounded-t-lg whitespace-nowrap">Profile</button>
+        </div>
+      </div>
+    </header>
+
+    <div x-show="toast" class="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl" x-text="toast"></div>
+
+    <main class="max-w-6xl w-full mx-auto p-4 flex-1 space-y-5">
+
+      <!-- LIVE ADMIN NOTICE BANNER -->
+      <div x-show="appNotice" class="bg-indigo-950 text-amber-300 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+        <span x-text="appNotice"></span>
+        <button type="button" @click="appNotice = ''" class="text-slate-300 hover:text-white text-[11px]">Dismiss</button>
+      </div>
+
+      <!-- KPI BAR -->
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Items</div>
+          <div class="text-lg font-extrabold text-slate-900" x-text="currentProducts().length"></div>
+        </div>
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Coin Balance</div>
+          <div class="text-lg font-extrabold text-amber-600"><span x-text="wallet.coins"></span> <span class="text-xs text-slate-500">(Rs.<span x-text="coinsToRupees(wallet.coins)"></span>)</span></div>
+        </div>
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Orders</div>
+          <div class="text-lg font-extrabold text-indigo-700">Rs. <span x-text="totalOrdersAmount()"></span></div>
+        </div>
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Udhar Due</div>
+          <div class="text-lg font-extrabold text-rose-600">Rs. <span x-text="netKhataDue()"></span></div>
+        </div>
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Expenses</div>
+          <div class="text-lg font-extrabold text-slate-800">Rs. <span x-text="totalExpenses()"></span></div>
+        </div>
+        <div class="bg-white rounded-xl p-3 border border-slate-200">
+          <div class="text-[10px] text-slate-500 uppercase">Net Cashflow</div>
+          <div class="text-lg font-extrabold" :class="(totalOrdersAmount() - totalExpenses()) >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+            Rs. <span x-text="totalOrdersAmount() - totalExpenses()"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 1: MULTI-CATALOGUE -->
+      <section x-show="activeTab === 'catalog'" class="space-y-5">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-700">Category:</span>
+            <select x-model="selectedBusinessCategory" @change="saveCategoryPref()"
+                    class="px-3 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-900">
+              <template x-for="cat in businessCategories" :key="cat.id">
+                <option :value="cat.id" x-text="cat.title"></option>
+              </template>
+            </select>
+
+            <span class="text-xs font-bold text-slate-700">Catalog:</span>
+            <select x-model="activeCatalogId" class="px-3 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50 text-xs font-bold text-indigo-900">
+              <template x-for="cat in catalogs" :key="cat.id">
+                <option :value="cat.id" x-text="cat.name"></option>
+              </template>
+            </select>
+            <button type="button" @click="applyCategoryStarterPack()" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900">
+              + Load Category Starter Items
+            </button>
+          </div>
+
+          <form @submit.prevent="createCatalog()" class="flex items-center gap-2">
+            <input type="text" x-model.trim="newCatalogName" placeholder="New Catalog (e.g. Wholesale / Festive)"
+                   class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="submit" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+              + Catalog
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+          <h2 class="font-bold text-slate-900">Add Product to <span class="text-indigo-600" x-text="currentCatalogName()"></span></h2>
+          <form @submit.prevent="addProduct()" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3">
+            <input type="text" x-model.trim="newProduct.name" required placeholder="Product Name *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="number" x-model.number="newProduct.price" required min="1" placeholder="Sell Price (Rs.) *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="number" x-model.number="newProduct.costPrice" min="0" placeholder="Cost Price (Rs.)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="number" x-model.number="newProduct.discountPct" min="0" max="90" placeholder="Offer % (e.g. 15)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <select x-model="newProduct.category" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <template x-for="cat in businessCategories" :key="cat.id">
+                <option :value="cat.title" x-text="cat.title"></option>
+              </template>
+              <option value="Combo Pack">Combo Pack</option>
+            </select>
+            <input type="file" accept="image/*" @change="handleProductImage($event)" class="w-full text-xs text-slate-500 file:mr-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700" />
+            <input type="text" x-model.trim="newProduct.unit" placeholder="Unit (pc, box, set)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" x-model.trim="newProduct.description" placeholder="Description, dimensions, MOQ or offer..." class="sm:col-span-2 md:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm">+ Add Product</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <input type="text" x-model.trim="searchQuery" placeholder="Search products..." class="px-3 py-2 rounded-xl border border-slate-300 text-sm w-full sm:w-52" />
+            <select x-model="selectedCategory" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ALL">All Categories</option>
+              <template x-for="cat in businessCategories" :key="cat.id">
+                <option :value="cat.title" x-text="cat.title"></option>
+              </template>
+              <option value="Combo Pack">Combo Pack</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 px-2">
+              <input type="checkbox" x-model="onlyInStock" class="rounded" /> In Stock Only
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-600">Bulk Price:</span>
+            <select x-model="bulkType" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+              <option value="percent">% Change</option>
+              <option value="flat">Rs. Flat</option>
+            </select>
+            <input type="number" x-model.number="bulkValue" placeholder="+10 or -5" class="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            <button type="button" @click="applyBulkPrice()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Apply Bulk</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <template x-for="item in filteredProducts()" :key="item.id">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
+              <div>
+                <div class="relative h-40 bg-slate-100 flex items-center justify-center overflow-hidden">
+                  <img x-show="item.image" :src="item.image" :alt="item.name" class="w-full h-full object-cover" />
+                  <span x-show="!item.image" class="text-xs text-slate-400">No Photo</span>
+                  <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold" :class="item.inStock !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'" x-text="item.inStock !== false ? 'In Stock' : 'Out of Stock'"></span>
+                  <span x-show="item.discountPct > 0" class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-slate-950" x-text="item.discountPct + '% OFF'"></span>
+                  <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-900/75 text-white" x-text="item.category || 'General'"></span>
+                </div>
+                <div class="p-3.5 space-y-1">
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-bold text-slate-900 text-sm" x-text="item.name"></h3>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600" x-text="item.unit || 'pc'"></span>
+                  </div>
+                  <p class="text-xs text-slate-500" x-text="item.description || 'No description'"></p>
+                </div>
+              </div>
+
+              <div class="p-3.5 bg-slate-50 border-t border-slate-100 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1">
+                    <span class="text-sm font-bold text-indigo-700">Rs.</span>
+                    <input type="number" min="0" :value="item.price" @change="updatePrice(item.id, $event.target.value)" class="w-24 px-2 py-1 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-800" />
+                  </div>
+                  <button type="button" @click="toggleStock(item.id)" class="text-xs font-semibold text-slate-700 underline">Toggle Stock</button>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 text-xs">
+                  <div class="flex items-center gap-2">
+                    <button type="button" @click="openEditModal(item)" class="text-indigo-600 hover:underline font-semibold">Edit</button>
+                    <button type="button" @click="duplicateProduct(item.id)" class="text-slate-600 hover:underline font-semibold">Copy</button>
+                    <button type="button" @click="deleteProduct(item.id)" class="text-red-600 hover:underline font-semibold">Delete</button>
+                  </div>
+                  <button type="button" @click="addToCart(item)" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold">+ Cart</button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- TAB 2: COIN WALLET (100 COINS = RS. 1) -->
+      <section x-show="activeTab === 'wallet'" class="space-y-5">
+        <div class="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 text-slate-950 rounded-2xl p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[11px] font-extrabold uppercase">100 Coins = Rs. 1 • Verified Action Wallet</span>
+            <h2 class="text-2xl font-black mt-1"><span x-text="wallet.coins"></span> Coins <span class="text-base font-bold">(Value: Rs. <span x-text="coinsToRupees(wallet.coins)"></span>)</span></h2>
+            <p class="text-xs text-slate-900/80">Genuine business actions se coins earn karein, UTR ke saath coin packs buy karein, ya minimum 10,000 coins (Rs.100) par withdrawal request bhejein.</p>
+          </div>
+          <div class="bg-white/80 rounded-xl px-4 py-2.5 text-right text-xs">
+            <div>Total Earned: <strong x-text="wallet.totalEarned"></strong> Coins</div>
+            <div>Total Withdrawn: <strong x-text="wallet.totalWithdrawn"></strong> Coins</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-bold text-slate-900 text-base">Earn Bonus Coins (Verified Business Missions)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div class="font-bold text-xs text-slate-900">Daily Business Check-in</div>
+              <div class="text-xs text-emerald-700 font-bold">+33 Coins (Rs. 0.33)</div>
+              <button type="button" @click="claimDailyCheckin()" class="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Claim Daily +33</button>
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div class="font-bold text-xs text-slate-900">Catalog Setup (2+ Items)</div>
+              <div class="text-xs text-emerald-700 font-bold">+165 Coins (Rs. 1.65)</div>
+              <button type="button" @click="claimMission('catalog_setup', 165, 'Catalog Setup Bonus')" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Claim +165 Coins</button>
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div class="font-bold text-xs text-slate-900">Order Milestone (1+ Order)</div>
+              <div class="text-xs text-emerald-700 font-bold">+330 Coins (Rs. 3.30)</div>
+              <button type="button" @click="claimMission('order_milestone', 330, 'Order & Billing Bonus')" class="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Claim +330 Coins</button>
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div class="font-bold text-xs text-slate-900">Active Referral (1+ Lead/Code)</div>
+              <div class="text-xs text-emerald-700 font-bold">+830 Coins (Rs. 8.30)</div>
+              <button type="button" @click="claimMission('referral_bonus', 830, 'Referral Bonus Coins')" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Claim +830 Coins</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <h3 class="font-bold text-slate-900 text-base">Buy Coin Packs (100 Coins = Rs. 1 • UTR Required)</h3>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" @click="buyCoinPack(10000, 100)" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-500 text-center">
+                <div class="font-black text-sm text-indigo-700">10,000</div>
+                <div class="text-[11px] text-slate-500">Coins • Rs. 100</div>
+              </button>
+              <button type="button" @click="buyCoinPack(25000, 250)" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-500 text-center">
+                <div class="font-black text-sm text-indigo-700">25,000</div>
+                <div class="text-[11px] text-slate-500">Coins • Rs. 250</div>
+              </button>
+              <button type="button" @click="buyCoinPack(50000, 500)" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-500 text-center">
+                <div class="font-black text-sm text-indigo-700">50,000</div>
+                <div class="text-[11px] text-slate-500">Coins • Rs. 500</div>
+              </button>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" x-model.trim="coinBuyUtr" placeholder="Enter UPI UTR / Ref (min 6 chars) *" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <span class="text-[11px] text-slate-500 self-center">UPI: <strong class="font-mono" x-text="paymentConfig.upiId"></strong></span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <h3 class="font-bold text-slate-900 text-base">Withdraw Coins (Min 10,000 Coins = Rs. 100)</h3>
+            <form @submit.prevent="requestCoinWithdrawal()" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="number" x-model.number="withdrawForm.coins" required min="10000" step="100" placeholder="Coins (min 10000 = Rs. 100)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input type="text" x-model.trim="withdrawForm.upiOrBank" required placeholder="Your UPI ID (e.g. name@upi) *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="text-xs text-slate-600">
+                Estimated Payout: <strong class="text-emerald-700">Rs. <span x-text="coinsToRupees(withdrawForm.coins || 0)"></span></strong>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm">
+                Submit Coin Withdrawal Request
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-bold text-slate-900 text-sm">Coin Wallet Ledger & Withdrawals</h3>
+          <div class="divide-y divide-slate-100 text-xs">
+            <template x-for="tx in wallet.history" :key="tx.id">
+              <div class="py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-800" x-text="tx.title"></div>
+                  <div class="text-[11px] text-slate-400" x-text="tx.date + (tx.meta ? ' • ' + tx.meta : '')"></div>
+                </div>
+                <div class="text-right">
+                  <div class="font-extrabold" :class="tx.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'" x-text="(tx.delta >= 0 ? '+' : '') + tx.delta + ' Coins'"></div>
+                  <div class="text-[10px] text-slate-500" x-text="tx.status || 'Completed'"></div>
+                </div>
+              </div>
+            </template>
+            <div x-show="wallet.history.length === 0" class="py-6 text-center text-slate-400">No coin transactions yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: APP SHOP -->
+      <section x-show="activeTab === 'appshop'" class="space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold uppercase">Live App Marketplace</span>
+            <h2 class="text-xl font-extrabold text-slate-900 mt-1">App Shop — Affiliate Custom Price Feed</h2>
+          </div>
+          <button type="button" @click="activeTab = 'subscriptions'" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+            Edit Affiliate Prices / Go Live
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 mb-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2 text-xs font-bold">
+      <span class="text-slate-600">Buyer Mode:</span>
+      <button type="button" @click="buyerMode = 'retail'" :class="buyerMode === 'retail' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1 rounded-lg">Retail Customer</button>
+      <button type="button" @click="buyerMode = 'wholesale'" :class="buyerMode === 'wholesale' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1 rounded-lg">Wholesaler / Bulk</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <input type="text" x-model="marketSearch" placeholder="Search product, shop, category..." class="px-3 py-1.5 rounded-lg border border-slate-300">
+      <select x-model="marketCategoryFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white">
+        <option value="ALL">All 24 Categories</option>
+        <template x-for="cat in businessCategories" :key="cat.id">
+          <option :value="cat.title" x-text="cat.title"></option>
+        </template>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-xs">
+    <input type="text" x-model="marketForm.shopName" placeholder="Seller / Shop Name" class="px-2.5 py-2 rounded-lg border border-slate-300">
+    <input type="text" x-model="marketForm.name" placeholder="Product Name *" class="px-2.5 py-2 rounded-lg border border-slate-300">
+    <select x-model="marketForm.category" class="px-2.5 py-2 rounded-lg border border-slate-300 bg-white">
+      <template x-for="cat in businessCategories" :key="cat.id">
+        <option :value="cat.title" x-text="cat.title"></option>
+      </template>
+    </select>
+    <input type="number" x-model="marketForm.retailPrice" placeholder="Retail Price (Rs.) *" class="px-2.5 py-2 rounded-lg border border-slate-300">
+    <input type="number" x-model="marketForm.wholesalePrice" placeholder="Wholesale Price (Rs.)" class="px-2.5 py-2 rounded-lg border border-slate-300">
+    <input type="number" min="1" x-model="marketForm.moq" placeholder="MOQ (Min Qty)" class="px-2.5 py-2 rounded-lg border border-slate-300">
+    <button type="button" @click="addMarketListing()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">+ List Product</button>
+  </div>
+</div>
+<template x-for="shopItem in appShopFeed()" :key="shopItem.id">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
+              <div class="p-4 space-y-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700" x-text="shopItem.ownerShop"></span>
+                <h3 class="font-bold text-slate-900 text-sm" x-text="shopItem.name"></h3>
+                <p class="text-xs text-slate-500" x-text="shopItem.description"></p>
+                <div class="text-[11px] text-emerald-700 font-semibold pt-1">Edited by Affiliate: <span x-text="shopItem.affiliateName || 'Shop Direct'"></span></div>
+              </div>
+              <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[10px] text-slate-400 line-through">Base: Rs. <span x-text="shopItem.basePrice"></span></div>
+                  <div class="text-base font-black text-indigo-700">Rs. <span x-text="shopItem.livePrice"></span></div>
+                </div>
+                <button type="button" @click="addToCart({ id: shopItem.id, name: shopItem.name + ' (' + shopItem.ownerShop + ')', price: shopItem.livePrice, unit: shopItem.unit || 'pc' })" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Cart</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- TAB 4: ORDERS & GST INVOICE PDF -->
+      <section x-show="activeTab === 'orders'" class="space-y-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-lg">Orders & GST Invoice Book</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <label class="font-semibold text-slate-600">GST %:</label>
+            <input type="number" x-model.number="invoiceSettings.gstPct" min="0" max="28" class="w-16 px-2 py-1.5 rounded-lg border border-slate-300" />
+            <label class="font-semibold text-slate-600">Delivery Rs.:</label>
+            <input type="number" x-model.number="invoiceSettings.deliveryCharge" min="0" class="w-20 px-2 py-1.5 rounded-lg border border-slate-300" />
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-4">Order ID</th>
+                <th class="py-3 px-4">Date</th>
+                <th class="py-3 px-4">Items</th>
+                <th class="py-3 px-4">Subtotal</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Invoice</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <template x-for="ord in orders" :key="ord.id">
+                <tr>
+                  <td class="py-3 px-4 font-mono font-bold text-indigo-700" x-text="ord.id"></td>
+                  <td class="py-3 px-4 text-xs text-slate-500" x-text="ord.date"></td>
+                  <td class="py-3 px-4 text-xs" x-text="ord.summary"></td>
+                  <td class="py-3 px-4 font-bold text-slate-900">Rs. <span x-text="ord.total"></span></td>
+                  <td class="py-3 px-4">
+                    <select :value="ord.status" @change="updateOrderStatus(ord.id, $event.target.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white font-semibold">
+                      <option value="Pending">Pending</option>
+                      <option value="Confirmed">Confirmed</option>
+                      <option value="Dispatched">Dispatched</option>
+                      <option value="Delivered">Delivered</option>
+                    </select>
+                  </td>
+                  <td class="py-3 px-4">
+                    <button type="button" @click="downloadOrderInvoicePDF(ord)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">GST Invoice PDF</button>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="orders.length === 0">
+                <td colspan="6" class="py-8 text-center text-slate-400">Abhi koi order nahi hai.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: BUYERS -->
+      <section x-show="activeTab === 'buyers'" class="space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="font-bold text-slate-900 text-lg">Buyers, Resellers & Follow-up Queue</h2>
+          <form @submit.prevent="addBuyer()" class="grid grid-cols-1 sm:grid-cols-6 gap-3">
+            <input type="text" x-model.trim="buyerForm.name" required placeholder="Buyer / Shop Name *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="tel" x-model.trim="buyerForm.phone" placeholder="Mobile (10-digit)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" x-model.trim="buyerForm.city" placeholder="City / Market" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" x-model.trim="buyerForm.tag" placeholder="Tag" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" x-model.trim="buyerForm.followUpNote" placeholder="Follow-up note" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">+ Save Buyer</button>
+          </form>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <template x-for="b in buyers" :key="b.id">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-900 text-sm" x-text="b.name"></div>
+                  <div class="text-xs text-slate-500"><span x-text="b.phone || 'No phone'"></span> • <span x-text="b.city || 'India'"></span></div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700" x-text="b.tag || 'Buyer'"></span>
+              </div>
+              <p x-show="b.followUpNote" class="text-xs bg-amber-50 text-amber-900 px-2.5 py-1.5 rounded-lg border border-amber-200" x-text="'Follow-up: ' + b.followUpNote"></p>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                <a :href="'https://wa.me/91' + String(b.phone || '').replace(/\D/g, '') + '?text=' + encodeURIComponent('Namaste ' + b.name + ', ' + (shop.shopName || 'QUICK GO DIGITAL') + ' se naya catalog bhej rahe hain!')" target="_blank" class="text-emerald-600 font-bold hover:underline">WhatsApp Buyer</a>
+                <button type="button" @click="deleteBuyer(b.id)" class="text-rose-600 font-semibold">Delete</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- TAB 6: KHATA -->
+      <section x-show="activeTab === 'khata'" class="space-y-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-slate-900 text-lg">Customer Khata (Udhar & Payment Ledger)</h2>
+            <span class="text-xs font-bold text-rose-600">Net Due: Rs. <span x-text="netKhataDue()"></span></span>
+          </div>
+          <form @submit.prevent="addKhataEntry()" class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <input type="text" x-model.trim="khataForm.customerName" required placeholder="Customer / Shop Name *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="tel" x-model.trim="khataForm.phone" placeholder="Mobile (10-digit)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <select x-model="khataForm.type" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Udhar (Lena Hai)">Udhar (Lena Hai)</option>
+              <option value="Payment Mila">Payment Mila</option>
+            </select>
+            <input type="number" x-model.number="khataForm.amount" required min="1" placeholder="Amount (Rs.) *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">+ Add Entry</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-4">Customer</th>
+                <th class="py-3 px-4">Type</th>
+                <th class="py-3 px-4">Amount</th>
+                <th class="py-3 px-4">Date</th>
+                <th class="py-3 px-4">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <template x-for="k in khataEntries" :key="k.id">
+                <tr>
+                  <td class="py-3 px-4 font-semibold" x-text="k.customerName"></td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-xs font-bold" :class="k.type.includes('Udhar') ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'" x-text="k.type"></span></td>
+                  <td class="py-3 px-4 font-bold">Rs. <span x-text="k.amount"></span></td>
+                  <td class="py-3 px-4 text-xs text-slate-500" x-text="k.date"></td>
+                  <td class="py-3 px-4"><button type="button" @click="deleteKhataEntry(k.id)" class="text-xs text-red-600 font-semibold hover:underline">Delete</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 7: EXPENSES & TEAM -->
+      <section x-show="activeTab === 'expenses'" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-slate-900">Expenses</h2>
+            <span class="text-xs font-bold text-slate-700">Total: Rs. <span x-text="totalExpenses()"></span></span>
+          </div>
+          <form @submit.prevent="addExpense()" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input type="text" x-model.trim="expenseForm.title" required placeholder="Expense Title *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="number" x-model.number="expenseForm.amount" required min="1" placeholder="Rs. *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-3 rounded-xl bg-slate-900 text-white text-xs font-bold">+ Add Expense</button>
+          </form>
+          <div class="divide-y divide-slate-100 text-xs">
+            <template x-for="ex in expenses" :key="ex.id">
+              <div class="py-2.5 flex items-center justify-between">
+                <div><div class="font-semibold text-slate-800" x-text="ex.title"></div><div class="text-[11px] text-slate-400" x-text="ex.date"></div></div>
+                <div class="flex items-center gap-3"><strong class="text-rose-600">Rs. <span x-text="ex.amount"></span></strong><button type="button" @click="deleteExpense(ex.id)" class="text-red-500">x</button></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="font-bold text-slate-900">Team & Artisan Work Tracker</h2>
+          <form @submit.prevent="addTask()" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input type="text" x-model.trim="taskForm.worker" required placeholder="Artisan / Staff Name *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" x-model.trim="taskForm.task" required placeholder="Work / Batch *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Assign Task</button>
+          </form>
+          <div class="divide-y divide-slate-100 text-xs">
+            <template x-for="tk in tasks" :key="tk.id">
+              <div class="py-2.5 flex items-center justify-between gap-2">
+                <div><div class="font-bold text-slate-800" x-text="tk.worker"></div><div class="text-slate-600" x-text="tk.task"></div></div>
+                <button type="button" @click="toggleTaskStatus(tk.id)" class="px-2.5 py-1 rounded-full text-[11px] font-bold" :class="tk.done ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'" x-text="tk.done ? 'Completed' : 'In Progress'"></button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: REFERRAL -->
+      <section x-show="activeTab === 'referral'" class="space-y-5">
+        <div class="bg-gradient-to-r from-emerald-700 to-indigo-700 text-white rounded-2xl p-6 shadow-md space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold uppercase">Refer & Earn Bonus</span>
+              <h2 class="text-xl font-extrabold mt-1">Apna Referral Code Share Karein</h2>
+            </div>
+            <div class="bg-white/15 rounded-xl px-4 py-2.5 text-right">
+              <div class="text-[10px] uppercase text-emerald-100">Your Referral Code</div>
+              <div class="text-lg font-mono font-black tracking-wider" x-text="myReferralCode()"></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button type="button" @click="copyText(myReferralCode())" class="px-4 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold">Copy Code</button>
+            <a :href="'https://wa.me/?text=' + encodeURIComponent(referralInviteMessage())" target="_blank" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold">Share Invite on WhatsApp</a>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-bold text-slate-900 text-sm">Log a Referral Lead</h3>
+          <form @submit.prevent="logReferralFriend()" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input type="text" x-model.trim="referralFriendForm.name" required placeholder="Friend / Shop Name *" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input type="tel" x-model.trim="referralFriendForm.phone" placeholder="Friend Mobile (10-digit)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">+ Add Referral Lead</button>
+          </form>
+          <div class="divide-y divide-slate-100 text-xs pt-2">
+            <template x-for="rf in referralLeads" :key="rf.id">
+              <div class="py-2 flex items-center justify-between">
+                <div><strong class="text-slate-900" x-text="rf.name"></strong> <span class="text-slate-500 ml-1" x-text="rf.phone ? ('+91 ' + rf.phone) : ''"></span></div>
+                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold" x-text="rf.status"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 9: WA SCRIPTS -->
+      <section x-show="activeTab === 'templates'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <template x-for="tpl in whatsappTemplates()" :key="tpl.id">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+            <div class="font-bold text-slate-900 text-sm" x-text="tpl.title"></div>
+            <pre class="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 whitespace-pre-wrap text-slate-700" x-text="tpl.body"></pre>
+            <div class="flex gap-2">
+              <button type="button" @click="copyText(tpl.body)" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Copy Text</button>
+              <a :href="'https://wa.me/?text=' + encodeURIComponent(tpl.body)" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Send on WhatsApp</a>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- TAB 10: SUBSCRIPTIONS -->
+      <section x-show="activeTab === 'subscriptions'" class="space-y-6">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="font-bold text-slate-900">Monthly Subscription Payment (UPI: <span class="font-mono text-indigo-700" x-text="paymentConfig.upiId"></span>)</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs space-y-1">
+              <div>Payee: <strong x-text="paymentConfig.payeeName"></strong></div>
+              <div>UPI ID: <strong class="font-mono text-indigo-700" x-text="paymentConfig.upiId"></strong></div>
+              <div>Plan: <strong class="text-emerald-700" x-text="selectedPlan.label + ' — Rs. ' + selectedPlan.amount + ' / month'"></strong></div>
+              <a :href="upiIntentLink()" class="inline-block mt-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">Pay Rs. <span x-text="selectedPlan.amount"></span> / mo via UPI</a>
+            </div>
+            <form @submit.prevent="submitSubscriptionUtr()" class="space-y-2.5">
+              <div class="flex gap-2">
+                <button type="button" @click="selectPlan('affiliate', 'Affiliate Reseller', 299)" :class="selectedPlan.key === 'affiliate' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="flex-1 py-2 rounded-lg text-xs font-bold">Affiliate (Rs. 299/mo)</button>
+                <button type="button" @click="selectPlan('digital_shop', 'Digital Shop Owner', 499)" :class="selectedPlan.key === 'digital_shop' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="flex-1 py-2 rounded-lg text-xs font-bold">Digital Shop (Rs. 499/mo)</button>
+              </div>
+              <input type="text" x-model.trim="utrInput" required placeholder="Enter UPI UTR / Transaction ID *" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm">Submit UTR for <span x-text="selectedPlan.label"></span> (Rs. <span x-text="selectedPlan.amount"></span>/mo)</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 11: PDF, QR & BACKUP/PWA -->
+      <section x-show="activeTab === 'tools'" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="font-bold text-slate-900">Catalogue PDF, WhatsApp & PWA Files</h2>
+          <div class="flex flex-wrap gap-2.5">
+            <button type="button" @click="generateCataloguePDF()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm">Download Catalogue PDF</button>
+            <button type="button" @click="shareOnWhatsApp()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm">Share on WhatsApp</button>
+            <button type="button" @click="downloadPwaFiles()" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm">Download manifest.json & sw.js</button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3 text-center">
+          <h2 class="font-bold text-slate-900">Shop QR Code</h2>
+          <div class="flex justify-center">
+            <img :src="shopQrUrl()" alt="Shop QR" class="w-40 h-40 rounded-xl border border-slate-200 p-2 bg-white" />
+          </div>
+          <div class="text-xs font-mono text-slate-500 break-all" x-text="shopShareText()"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3 md:col-span-2">
+          <h2 class="font-bold text-slate-900">JSON Backup & Restore</h2>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" @click="exportBackupJson()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Download JSON Backup</button>
+            <label class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50">
+              Restore JSON File
+              <input type="file" accept=".json" @change="restoreBackupJson($event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 12: PROFILE -->
+      <section x-show="activeTab === 'shop'" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+        <h2 class="font-bold text-slate-900 text-lg">Customer Profile Picture & Shop Details</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Full Name</label><input type="text" x-model="user.name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Mobile</label><input type="text" x-model="user.phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Shop Name</label><input type="text" x-model="shop.shopName" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">GSTIN</label><input type="text" x-model="user.gstin" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">City</label><input type="text" x-model="user.city" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Pincode</label><input type="text" x-model="user.pincode" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+        </div>
+        <button type="button" @click="saveFullProfile()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm">Save All Customer & Shop Details</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- EDIT MODAL -->
+  <div x-show="editModal.open" class="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+      <h3 class="font-bold text-slate-900">Edit Product</h3>
+      <input type="text" x-model.trim="editModal.name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      <div class="grid grid-cols-3 gap-2">
+        <input type="number" x-model.number="editModal.price" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        <input type="number" x-model.number="editModal.discountPct" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        <input type="text" x-model.trim="editModal.unit" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <input type="text" x-model.trim="editModal.description" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="editModal.open = false" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancel</button>
+        <button type="button" @click="saveEditModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CART DRAWER -->
+  <div x-show="cartOpen" class="fixed inset-0 z-50 bg-slate-950/60 flex justify-end">
+    <div class="bg-white w-full max-w-md h-full p-5 flex flex-col justify-between shadow-2xl">
+      <div class="space-y-4 overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <h3 class="font-bold text-slate-900">Order Cart (<span x-text="cartCount()"></span>)</h3>
+          <button type="button" @click="cartOpen = false" class="text-xs font-bold text-slate-500">Close</button>
+        </div>
+        <template x-for="c in cart" :key="c.id">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs">
+            <div><div class="font-bold text-slate-900" x-text="c.name"></div><div class="text-slate-500">Rs. <span x-text="c.price"></span> x <span x-text="c.qty"></span></div></div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" @click="changeCartQty(c.id, -1)" class="px-2 py-0.5 rounded bg-slate-100 font-bold">-</button>
+              <button type="button" @click="changeCartQty(c.id, 1)" class="px-2 py-0.5 rounded bg-slate-100 font-bold">+</button>
+              <button type="button" @click="removeFromCart(c.id)" class="text-red-600 font-semibold ml-1">x</button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="border-t border-slate-200 pt-4 space-y-3">
+        <div class="flex items-center justify-between font-extrabold text-sm"><span>Total</span><span class="text-indigo-700">Rs. <span x-text="cartTotal()"></span></span></div>
+                <div class="flex items-center justify-between gap-2 text-xs bg-slate-100 p-2 rounded-xl">
+          <span class="font-semibold text-slate-700">Order As:</span>
+          <div class="flex gap-1">
+            <button type="button" @click="buyerMode = 'retail'" :class="buyerMode === 'retail' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700'" class="px-2.5 py-1 rounded-lg font-bold">Retail</button>
+            <button type="button" @click="buyerMode = 'wholesale'" :class="buyerMode === 'wholesale' ? 'bg-amber-600 text-white' : 'bg-white text-slate-700'" class="px-2.5 py-1 rounded-lg font-bold">Wholesaler</button>
+          </div>
+        </div>
+        <button type="button" @click="checkoutWhatsApp()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Log Order & Send on WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function qgdApp() {
+      return {
+        uiLang: 'hinglish',
+        setup: { languageChosen: false, categoryChosen: false },
+        selectedBusinessCategory: 'craft',
+        navGroup: 'shop',
+        activeTab: 'catalog',
+        toast: '',
+        appNotice: '',
+        loginError: '',
+        utrInput: '',
+        webUtrInput: '',
+        webConfig: { title: '', domain: '', heroText: '', accent: '#4f46e5' },
+        coinBuyUtr: '',
+        withdrawForm: { coins: 10000, upiOrBank: '' },
+        wallet: { coins: 165, totalEarned: 165, totalWithdrawn: 0, lastCheckinDate: '', claimedMissions: [], history: [] },
+        searchQuery: '',
+        selectedCategory: 'ALL',
+        onlyInStock: false,
+        bulkType: 'percent',
+        bulkValue: 0,
+        cartOpen: false,
+        newCatalogName: '',
+        activeCatalogId: 'cat_main',
+        catalogs: [{ id: 'cat_main', name: 'Main Catalogue' }, { id: 'cat_wholesale', name: 'Wholesale Catalog' }],
+        catalogProducts: { cat_main: [], cat_wholesale: [] },
+        invoiceSettings: { gstPct: 0, deliveryCharge: 0 },
+        cart: [],
+        orders: [],
+        buyers: [],
+        buyerForm: { name: '', phone: '', city: '', tag: 'Buyer', followUpNote: '' },
+        referralLeads: [],
+        referralFriendForm: { name: '', phone: '' },
+        khataEntries: [],
+        khataForm: { customerName: '', phone: '', type: 'Udhar (Lena Hai)', amount: '' },
+        expenses: [],
+        expenseForm: { title: '', amount: '' },
+        tasks: [],
+        taskForm: { worker: '', task: '' },
+        editModal: { open: false, id: null, name: '', price: 0, discountPct: 0, unit: 'pc', description: '' },
+        paymentConfig: { payeeName: 'QUICK GO DIGITAL', upiId: '8851944668@kotakbank' },
+        selectedPlan: { key: 'affiliate', label: 'Affiliate Reseller', amount: 299 },
+        loginForm: { name: '', phone: '', shopName: '', referredBy: '', gstin: '', city: '', pincode: '', address: '', role: 'Shopkeeper', avatar: '' },
+        user: { loggedIn: false, name: '', phone: '', shopName: '', referredBy: '', gstin: '', city: '', pincode: '', role: 'Shopkeeper', avatar: '', isAffiliate: false, hasDigitalShop: false,
+        hasWebsite: false, paymentStatus: 'Unpaid', utr: '' },
+        shop: { shopName: '', phone: '', address: '', tagline: '' },
+        newProduct: { name: '', price: '', costPrice: '', discountPct: '', category: 'Marble & Craft', unit: 'pc', description: '', image: '' },
+        buyerMode: 'retail',
+        marketCategoryFilter: 'ALL',
+        marketSearch: '',
+        marketForm: { shopName: '', name: '', category: 'Handmade & Jewellery', retailPrice: '', wholesalePrice: '', moq: '1', unit: 'pc', description: '' },
+        shopListings: [
+          { id: 'ds1', ownerShop: 'Nisha Enterprises', name: 'Marble Coaster Set (6 pcs)', basePrice: 250, unit: 'set', description: 'Natural stone coasters with grip base.' },
+          { id: 'ds2', ownerShop: 'Priya Gift Center', name: 'Festive Gift Hamper', basePrice: 400, unit: 'box', description: 'Assorted gift hamper pack.' }
+        ],
+        affiliatePriceMap: {},
+        languages: [
+          { code: 'hinglish', native: 'Hinglish', label: 'Hindi + English' },
+          { code: 'en', native: 'English', label: 'Global English' },
+          { code: 'hi', native: 'हिन्दी', label: 'Hindi' },
+          { code: 'es', native: 'Español', label: 'Spanish' },
+          { code: 'ar', native: 'العربية', label: 'Arabic' }
+        ],
+        businessCategories: [
+          { id: 'jewellery', title: 'Handmade & Jewellery', hint: 'Beaded, ethnic, silver, artificial jewellery' },
+          { id: 'craft', title: 'Marble, Stone & Craft', hint: 'Coasters, chowki, artifacts, handmade work' },
+          { id: 'fashion', title: 'Fashion, Wristbands & Apparel', hint: 'Clothing, ethnic wear, wristbands, fabrics' },
+          { id: 'footwear', title: 'Footwear & Bags', hint: 'Shoes, sandals, handbags, wallets, luggage' },
+          { id: 'beauty', title: 'Beauty, Cosmetics & Skincare', hint: 'Makeup, parlour kits, herbal & salon care' },
+          { id: 'gifts', title: 'Gifts, Hampers & Festive', hint: 'Gift boxes, festive combos, return gifts' },
+          { id: 'electronics', title: 'Electronics, Mobiles & Gadgets', hint: 'Phones, audio, chargers, DIY modules' },
+          { id: 'appliances', title: 'Home Appliances & Electricals', hint: 'Fans, lights, kitchen & daily appliances' },
+          { id: 'homedecor', title: 'Home Decor, Furniture & Lighting', hint: 'Wall art, lamps, curtains, furnishings' },
+          { id: 'kitchen', title: 'Kitchen, Dining & Cookware', hint: 'Utensils, storage containers, dinner sets' },
+          { id: 'grocery', title: 'Grocery, Food & Beverages', hint: 'Spices, dry fruits, snacks, sweets, organics' },
+          { id: 'health', title: 'Health, Wellness & Fitness', hint: 'Supplements, yoga, gym gear, ayurveda' },
+          { id: 'baby', title: 'Baby, Kids & Toys', hint: 'Kids clothing, educational toys, baby care' },
+          { id: 'books', title: 'Books, Stationery & Office', hint: 'Notebooks, art supplies, school & office' },
+          { id: 'sports', title: 'Sports, Outdoor & Travel', hint: 'Cricket, fitness accessories, camping gear' },
+          { id: 'auto', title: 'Auto Parts & Vehicle Modification', hint: 'Bike/car accessories, stickers, spare parts' },
+          { id: 'hardware', title: 'Hardware, Tools & Industrial', hint: 'Fasteners, power tools, plumbing, fittings' },
+          { id: 'plants', title: 'Plants, Seeds & Gardening', hint: 'Indoor plants, pots, saplings, fertilizers' },
+          { id: 'pets', title: 'Pet Supplies & Care', hint: 'Pet food, collars, beds, grooming items' },
+          { id: 'art', title: 'Art, Collectibles & Antiques', hint: 'Paintings, sculptures, vintage & custom art' },
+          { id: 'digital', title: 'Digital Products, Courses & Software', hint: 'E-books, templates, apps, digital tools' },
+          { id: 'services', title: 'Services, Repairs & Custom Orders', hint: 'Doorstep services, stitching, repair work' },
+          { id: 'retail', title: 'Retail, FMCG & Wholesale', hint: 'Daily goods, packaging boxes, bulk orders' },
+          { id: 'other', title: 'Other / Custom Business', hint: 'Any other niche product or local business' }
+        ],
+        i18n: {
+          hinglish: { chooseLanguageTitle: 'Apni Bhasha Chunein', chooseLanguageSub: 'Duniya ke kisi bhi kone se aaye user pehle apni language select karein.', continueToCategory: 'Category Chunein', chooseCategoryTitle: 'Apni Business Category Chunein', chooseCategorySub: 'Sabse pehle category select karein taaki relevant items aur setup mile.', continueToLogin: 'Aage Badhein', launchWorkspace: 'Workspace Shuru Karein', quickLangLabel: 'Language Switch', tabCatalog: 'Catalogues' },
+          en: { chooseLanguageTitle: 'Select Your Language', chooseLanguageSub: 'Choose your preferred language before getting started.', continueToCategory: 'Select Category', chooseCategoryTitle: 'Select Your Business Category', chooseCategorySub: 'Pick your category first so your catalog and templates match.', continueToLogin: 'Continue', launchWorkspace: 'Launch Workspace', quickLangLabel: 'Language', tabCatalog: 'Catalogues' },
+          hi: { chooseLanguageTitle: 'अपनी भाषा चुनें', chooseLanguageSub: 'शुरू करने से पहले अपनी पसंदीदा भाषा चुनें।', continueToCategory: 'कैटेगरी चुनें', chooseCategoryTitle: 'अपनी बिज़नेस कैटेगरी चुनें', chooseCategorySub: 'पहले अपनी कैटेगरी चुनें ताकि सही आइटम और सेटअप मिले।', continueToLogin: 'आगे बढ़ें', launchWorkspace: 'वर्कस्पेस खोलें', quickLangLabel: 'भाषा बदलें', tabCatalog: 'कैटलॉग' },
+          es: { chooseLanguageTitle: 'Elige tu idioma', chooseLanguageSub: 'Selecciona tu idioma preferido para comenzar.', continueToCategory: 'Elegir categoría', chooseCategoryTitle: 'Elige tu categoría de negocio', chooseCategorySub: 'Selecciona tu categoría primero para adaptar tu catálogo.', continueToLogin: 'Continuar', launchWorkspace: 'Abrir espacio', quickLangLabel: 'Idioma', tabCatalog: 'Catálogos' },
+          ar: { chooseLanguageTitle: 'اختر لغتك', chooseLanguageSub: 'اختر اللغة المناسبة قبل البدء.', continueToCategory: 'اختر الفئة', chooseCategoryTitle: 'اختر فئة نشاطك التجاري', chooseCategorySub: 'حدد الفئة أولاً لتخصيص الكتالوج والقوالب.', continueToLogin: 'متابعة', launchWorkspace: 'بدء العمل', quickLangLabel: 'اللغة', tabCatalog: 'الكتالوجات' }
+        },
+
+        init() {
+          try {
+            const savedLang = localStorage.getItem('qgd_ui_lang');
+            const savedSetup = JSON.parse(localStorage.getItem('qgd_setup') || 'null');
+            const savedCat = localStorage.getItem('qgd_biz_category');
+            const w = JSON.parse(localStorage.getItem('qgd_wallet') || 'null');
+            const u = JSON.parse(localStorage.getItem('qgd_user') || 'null');
+            const s = JSON.parse(localStorage.getItem('qgd_shop') || 'null');
+            const cats = JSON.parse(localStorage.getItem('qgd_catalogs') || 'null');
+            const catProds = JSON.parse(localStorage.getItem('qgd_catalog_products') || 'null');
+            const sl = JSON.parse(localStorage.getItem('qgd_shop_listings') || 'null');
+            if (Array.isArray(sl) && sl.length > 0) this.shopListings = sl;
+            const o = JSON.parse(localStorage.getItem('qgd_orders') || 'null');
+            const by = JSON.parse(localStorage.getItem('qgd_buyers') || 'null');
+            const rl = JSON.parse(localStorage.getItem('qgd_referral_leads') || 'null');
+            const kh = JSON.parse(localStorage.getItem('qgd_khata') || 'null');
+            const ex = JSON.parse(localStorage.getItem('qgd_expenses') || 'null');
+            const tk = JSON.parse(localStorage.getItem('qgd_tasks') || 'null');
+            const ct = JSON.parse(localStorage.getItem('qgd_cart') || 'null');
+            const noticeVal = localStorage.getItem('qgd_app_notice');
+
+            if (savedLang && this.i18n[savedLang]) this.uiLang = savedLang;
+            if (savedSetup) this.setup = { ...this.setup, ...savedSetup };
+            if (savedCat) this.selectedBusinessCategory = savedCat;
+            if (w && typeof w === 'object') this.wallet = { ...this.wallet, ...w };
+            if (u) this.user = { ...this.user, ...u };
+            if (s) this.shop = { ...this.shop, ...s };
+            if (Array.isArray(cats) && cats.length) { this.catalogs = cats; this.activeCatalogId = cats[0].id; }
+            if (catProds && typeof catProds === 'object') this.catalogProducts = catProds;
+            if (Array.isArray(o)) this.orders = o;
+            if (Array.isArray(by)) this.buyers = by;
+            if (Array.isArray(rl)) this.referralLeads = rl;
+            if (Array.isArray(kh)) this.khataEntries = kh;
+            if (Array.isArray(ex)) this.expenses = ex;
+            if (Array.isArray(tk)) this.tasks = tk;
+            if (Array.isArray(ct)) this.cart = ct;
+            if (noticeVal !== null) this.appNotice = noticeVal;
+          } catch (e) {}
+
+          document.documentElement.dir = this.uiLang === 'ar' ? 'rtl' : 'ltr';
+          this.newProduct.category = this.currentBusinessCategoryLabel();
+          window.addEventListener('storage', () => this.syncFromAdminList());
+          this.syncFromAdminList();
+        },
+
+        t(key) {
+          const dict = this.i18n[this.uiLang] || this.i18n.hinglish;
+          return dict[key] || this.i18n.hinglish[key] || key;
+        },
+
+        selectLanguage(code) {
+          if (!this.i18n[code]) return;
+          this.uiLang = code;
+          document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+          localStorage.setItem('qgd_ui_lang', code);
+          this.showToast('Language: ' + this.currentLanguageName());
+        },
+
+        currentLanguageName() {
+          const l = this.languages.find(x => x.code === this.uiLang);
+          return l ? l.native : 'Hinglish';
+        },
+
+        confirmLanguageGate() { this.setup.languageChosen = true; localStorage.setItem('qgd_setup', JSON.stringify(this.setup)); },
+        selectBusinessCategory(id) { this.selectedBusinessCategory = id; this.newProduct.category = this.currentBusinessCategoryLabel(); localStorage.setItem('qgd_biz_category', id); },
+        confirmCategoryGate() { this.setup.categoryChosen = true; localStorage.setItem('qgd_setup', JSON.stringify(this.setup)); },
+        saveCategoryPref() { this.newProduct.category = this.currentBusinessCategoryLabel(); localStorage.setItem('qgd_biz_category', this.selectedBusinessCategory); this.syncCustomerToAdmin(); this.showToast('Category updated'); },
+        currentBusinessCategoryLabel() { const c = this.businessCategories.find(x => x.id === this.selectedBusinessCategory); return c ? c.title : 'Marble & Craft'; },
+
+        applyCategoryStarterPack() {
+          const catLabel = this.currentBusinessCategoryLabel();
+          const pack = [
+            { id: Date.now() + 1, name: catLabel + ' Starter Item 1', price: 299, costPrice: 170, discountPct: 10, category: catLabel, unit: 'pc', description: 'Ready starter item for ' + catLabel, image: '', inStock: true },
+            { id: Date.now() + 2, name: catLabel + ' Combo / Bulk Set', price: 799, costPrice: 520, discountPct: 15, category: catLabel, unit: 'set', description: 'High-demand combo set', image: '', inStock: true }
+          ];
+          this.catalogProducts[this.activeCatalogId] = [...pack, ...this.currentProducts()];
+          this.saveCatalogState();
+          this.syncCustomerToAdmin();
+          this.showToast(catLabel + ' starter items added!');
+        },
+
+        coinsToRupees(c) { return (Number(c || 0) / 100).toFixed(2); },
+
+        saveWallet() {
+          localStorage.setItem('qgd_wallet', JSON.stringify(this.wallet));
+          this.syncCustomerToAdmin({ walletHistory: this.wallet.history });
+        },
+
+        claimDailyCheckin() {
+          const today = new Date().toISOString().slice(0, 10);
+          if (this.wallet.lastCheckinDate === today) { this.showToast('Aaj ka +33 check-in coin already claim ho chuka hai'); return; }
+          this.wallet.lastCheckinDate = today;
+          this.wallet.coins += 33;
+          this.wallet.totalEarned += 33;
+          this.wallet.history.unshift({ id: 'W_' + Date.now(), title: 'Daily Business Check-in', delta: 33, date: new Date().toLocaleString('en-IN'), status: 'Credited' });
+          this.saveWallet();
+          this.showToast('+33 Coins credited!');
+        },
+
+        claimMission(key, amount, label) {
+          if (key === 'catalog_setup' && this.currentProducts().length < 2) { this.showToast('Pehle catalog mein kam se kam 2 products add karein'); return; }
+          if (key === 'order_milestone' && this.orders.length < 1) { this.showToast('Pehle kam se kam 1 order create karein'); return; }
+          if (key === 'referral_bonus' && this.referralLeads.length < 1 && !this.user.referredBy) { this.showToast('Pehle referral code ya 1 referral lead add karein'); return; }
+          if (this.wallet.claimedMissions.includes(key)) { this.showToast('Yeh bonus mission pehle claim kiya ja chuka hai'); return; }
+          this.wallet.claimedMissions.push(key);
+          this.wallet.coins += amount;
+          this.wallet.totalEarned += amount;
+          this.wallet.history.unshift({ id: 'W_' + Date.now(), title: label, delta: amount, date: new Date().toLocaleString('en-IN'), status: 'Credited' });
+          this.saveWallet();
+          this.showToast(`+${amount} Coins credited!`);
+        },
+
+        buyCoinPack(coins, rs) {
+          if (!this.coinBuyUtr || this.coinBuyUtr.trim().length < 6) { this.showToast('Sahi UPI UTR / Ref (min 6 chars) daalein'); return; }
+          this.wallet.coins += Number(coins);
+          this.wallet.totalEarned += Number(coins);
+          this.wallet.history.unshift({ id: 'W_' + Date.now(), title: `Bought Coin Pack (Rs. ${rs})`, delta: Number(coins), meta: 'UTR: ' + this.coinBuyUtr.trim(), date: new Date().toLocaleString('en-IN'), status: 'Added' });
+          this.coinBuyUtr = '';
+          this.saveWallet();
+          this.showToast(`+${coins} Coins added!`);
+        },
+
+        requestCoinWithdrawal() {
+          const amt = Number(this.withdrawForm.coins || 0);
+          if (isNaN(amt) || amt < 10000) { this.showToast('Minimum withdrawal 10,000 Coins (Rs. 100) hai'); return; }
+          if (amt > this.wallet.coins) { this.showToast('Wallet mein itne coins nahi hain'); return; }
+          if (!this.withdrawForm.upiOrBank) { this.showToast('Apna UPI ID daalein'); return; }
+          this.wallet.coins -= amt;
+          this.wallet.totalWithdrawn += amt;
+          this.wallet.history.unshift({ id: 'WD_' + Date.now(), title: `Coin Withdrawal (Rs. ${this.coinsToRupees(amt)})`, delta: -amt, meta: 'To: ' + this.withdrawForm.upiOrBank, date: new Date().toLocaleString('en-IN'), status: 'Pending Admin Payout' });
+          this.withdrawForm = { coins: 10000, upiOrBank: '' };
+          this.saveWallet();
+          this.showToast('Withdrawal request submit ho gayi!');
+        },
+
+        myReferralCode() { return 'QGD-' + String(this.user.phone || this.shop.phone || '8851').slice(-4); },
+        referralInviteMessage() {
+          const shopName = this.shop.shopName || this.user.shopName || 'QUICK GO DIGITAL';
+          return `Namaste! *${shopName}* ke saath *QUICK GO DIGITAL (QGD)* par apna digital catalog, orders, khata aur coin wallet start karein.\nReferral Code: *${this.myReferralCode()}*`;
+        },
+        logReferralFriend() {
+          if (!this.referralFriendForm.name) return;
+          this.referralLeads.unshift({ id: 'RL_' + Date.now(), name: this.referralFriendForm.name, phone: this.referralFriendForm.phone, status: 'Invited' });
+          localStorage.setItem('qgd_referral_leads', JSON.stringify(this.referralLeads));
+          this.syncCustomerToAdmin();
+          this.referralFriendForm = { name: '', phone: '' };
+          this.showToast('Referral lead saved!');
+        },
+
+        whatsappTemplates() {
+          const shopTitle = this.shop.shopName || this.user.shopName || 'QUICK GO DIGITAL';
+          return [
+            { id: 't1', title: 'New Catalogue Broadcast', body: `Namaste! *${shopTitle}* ka latest catalogue & rate list update ho gaya hai.` },
+            { id: 't2', title: 'Order Confirmation', body: `Dhanyavaad! *${shopTitle}* par aapka order confirm ho gaya hai.` },
+            { id: 't3', title: 'Referral Invite Message', body: this.referralInviteMessage() }
+          ];
+        },
+
+        copyText(txt) { if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {}); this.showToast('Copied!'); },
+
+        compressImageFile(file, maxSize, callback) {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              callback(canvas.toDataURL('image/jpeg', 0.72));
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        },
+
+        handleAvatarUpload(e, target) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          this.compressImageFile(file, 240, (dataUrl) => {
+            if (target === 'login') this.loginForm.avatar = dataUrl;
+            else { this.user.avatar = dataUrl; localStorage.setItem('qgd_user', JSON.stringify(this.user)); this.syncCustomerToAdmin(); this.showToast('Profile photo updated!'); }
+          });
+        },
+
+        currentCatalogName() { const c = this.catalogs.find(x => x.id === this.activeCatalogId); return c ? c.name : 'Catalogue'; },
+        currentProducts() { if (!Array.isArray(this.catalogProducts[this.activeCatalogId])) this.catalogProducts[this.activeCatalogId] = []; return this.catalogProducts[this.activeCatalogId]; },
+        saveCatalogState() { localStorage.setItem('qgd_catalogs', JSON.stringify(this.catalogs)); localStorage.setItem('qgd_catalog_products', JSON.stringify(this.catalogProducts)); },
+
+        createCatalog() {
+          if (!this.newCatalogName) return;
+          const id = 'cat_' + Date.now();
+          this.catalogs.push({ id, name: this.newCatalogName });
+          this.catalogProducts[id] = [];
+          this.activeCatalogId = id;
+          this.newCatalogName = '';
+          this.saveCatalogState();
+          this.showToast('New catalog created!');
+        },
+
+        syncFromAdminList() {
+          try {
+            const n = localStorage.getItem('qgd_app_notice');
+            if (n !== null) this.appNotice = n;
+            if (!this.user.phone) return;
+            const list = JSON.parse(localStorage.getItem('qgd_admin_customers') || '[]');
+            const match = list.find(c => c.phone === this.user.phone);
+            if (match) {
+              this.user.isAffiliate = !!match.isAffiliate;
+              this.user.hasDigitalShop = !!match.hasDigitalShop;
+              this.user.hasWebsite = !!match.hasWebsite;
+              this.user.paymentStatus = match.paymentStatus || 'Unpaid';
+              this.user.utr = match.utr || '';
+              if (typeof match.coins === 'number') this.wallet.coins = match.coins;
+              if (Array.isArray(match.walletHistory)) this.wallet.history = match.walletHistory;
+              localStorage.setItem('qgd_user', JSON.stringify(this.user));
+              localStorage.setItem('qgd_wallet', JSON.stringify(this.wallet));
+            }
+          } catch (e) {}
+        },
+
+        selectPlan(key, label, amount) { this.selectedPlan = { key, label, amount }; },
+        upiIntentLink() { return `upi://pay?pa=${encodeURIComponent(this.paymentConfig.upiId)}&pn=${encodeURIComponent(this.paymentConfig.payeeName)}&am=${this.selectedPlan.amount}&cu=INR`; },
+        showToast(msg) { this.toast = msg; setTimeout(() => { this.toast = ''; }, 2500); },
+
+        syncCustomerToAdmin(extra = {}) {
+          try {
+            const list = JSON.parse(localStorage.getItem('qgd_admin_customers') || '[]');
+            const idx = list.findIndex(c => c.phone === this.user.phone);
+            const entry = {
+              id: idx >= 0 ? list[idx].id : 'QGD_' + Date.now(),
+              name: this.user.name, phone: this.user.phone, avatar: this.user.avatar || '',
+              shopName: this.shop.shopName || this.user.shopName,
+              coins: this.wallet.coins, walletHistory: this.wallet.history,
+              myReferralCode: this.myReferralCode(), referredBy: this.user.referredBy || '-',
+              businessCategory: this.currentBusinessCategoryLabel(),
+              gstin: this.user.gstin || '-', city: this.user.city || '-', pincode: this.user.pincode || '-',
+              role: this.user.role, isAffiliate: !!this.user.isAffiliate, hasDigitalShop: !!this.user.hasDigitalShop,
+              hasWebsite: !!this.user.hasWebsite,
+              paymentStatus: this.user.paymentStatus || 'Unpaid', utr: this.user.utr || '',
+              productsCount: this.currentProducts().length, ordersCount: this.orders.length, buyersCount: this.buyers.length,
+              lastActive: new Date().toLocaleString('en-IN'), ...extra
+            };
+            if (idx >= 0) list[idx] = { ...list[idx], ...entry };
+            else list.unshift(entry);
+            localStorage.setItem('qgd_admin_customers', JSON.stringify(list));
+          } catch (e) {}
+        },
+
+        saveWebConfig() {
+          localStorage.setItem('qgd_web_config', JSON.stringify(this.webConfig));
+          this.showToast('Website settings saved!');
+        },
+
+        submitWebsitePlanUtr() {
+          if (!this.webUtrInput || this.webUtrInput.trim().length < 6) {
+            this.showToast('Sahi UPI UTR (min 6 chars) daalein');
+            return;
+          }
+          this.user.utr = this.webUtrInput.trim();
+          this.user.paymentStatus = 'Pending (Website Plan Rs.2999/mo)';
+          this.saveWebConfig();
+          localStorage.setItem('qgd_user', JSON.stringify(this.user));
+          this.syncCustomerToAdmin();
+          this.webUtrInput = '';
+          this.showToast('Rs. 2,999/mo Website UTR submitted!');
+        },
+
+        downloadStandaloneWebsite() {
+          const title = this.webConfig.title || this.shop.shopName || this.user.shopName || 'My Business Website';
+          const accent = this.webConfig.accent || '#4f46e5';
+          const hero = this.webConfig.heroText || 'Welcome to our official online store';
+          const phone = String(this.shop.phone || this.user.phone || '').replace(/\D/g, '');
+          const cards = this.currentProducts().map(p =>
+            `<div style="border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff"><strong>${p.name}</strong><div style="color:${accent};font-weight:800;margin-top:6px">Rs. ${p.price} / ${p.unit || 'pc'}</div><p style="font-size:12px;color:#64748b">${p.description || ''}</p></div>`
+          ).join('');
+          const docHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="margin:0;font-family:sans-serif;background:#f8fafc;color:#0f172a"><header style="background:${accent};color:#fff;padding:28px 20px;text-align:center"><h1 style="margin:0">${title}</h1><p style="margin:8px 0 0;opacity:.92">${hero}</p></header><main style="max-width:960px;margin:24px auto;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">${cards || '<p>Catalog products will appear here.</p>'}</main>${phone ? `<div style="text-align:center;margin:24px"><a href="https://wa.me/91${phone}" style="display:inline-block;padding:12px 20px;background:#16a34a;color:#fff;text-decoration:none;border-radius:10px;font-weight:700">Order on WhatsApp</a></div>` : ''}</body></html>`;
+          const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'my-shop-website.html';
+          a.click();
+          this.showToast('my-shop-website.html downloaded!');
+        },
+
+        submitSubscriptionUtr() {
+          if (!this.utrInput || this.utrInput.length < 6) { this.showToast('Sahi UTR daalein'); return; }
+          this.user.utr = this.utrInput;
+          this.user.paymentStatus = 'Pending (' + this.selectedPlan.label + ' Rs.' + this.selectedPlan.amount + '/mo)';
+          localStorage.setItem('qgd_user', JSON.stringify(this.user));
+          this.syncCustomerToAdmin();
+          this.utrInput = '';
+          this.showToast('UTR submitted!');
+        },
+
+        addMarketListing() {
+          if (!this.marketForm.name || !this.marketForm.retailPrice) {
+            this.showToast('Product name aur price daalein');
+            return;
+          }
+          const retail = Number(this.marketForm.retailPrice) || 0;
+          const wholesale = Number(this.marketForm.wholesalePrice) || Math.max(1, Math.round(retail * 0.8));
+          const moq = Math.max(1, Number(this.marketForm.moq) || 1);
+          this.shopListings.unshift({
+            id: 'mk_' + Date.now(),
+            ownerShop: (this.marketForm.shopName || this.shop.shopName || this.user.shopName || 'QGD Seller').trim(),
+            name: this.marketForm.name.trim(),
+            category: this.marketForm.category || this.currentBusinessCategoryLabel(),
+            basePrice: retail,
+            wholesalePrice: wholesale,
+            moq: moq,
+            unit: (this.marketForm.unit || 'pc').trim(),
+            description: (this.marketForm.description || '').trim()
+          });
+          this.marketForm = {
+            shopName: this.shop.shopName || this.user.shopName || '',
+            name: '',
+            category: this.currentBusinessCategoryLabel(),
+            retailPrice: '',
+            wholesalePrice: '',
+            moq: '1',
+            unit: 'pc',
+            description: ''
+          };
+          localStorage.setItem('qgd_shop_listings', JSON.stringify(this.shopListings));
+          this.showToast('Marketplace product live ho gaya!');
+        },
+        appShopFeed() {
+          const q = (this.marketSearch || '').toLowerCase().trim();
+          return this.shopListings
+            .map(sp => {
+              const custom = this.affiliatePriceMap[sp.id];
+              const retailPrice = custom && custom.price ? Number(custom.price) : Number(sp.basePrice) || 0;
+              const wholesalePrice = Number(sp.wholesalePrice) || Math.max(1, Math.round(retailPrice * 0.8));
+              const moq = Number(sp.moq) || 1;
+              const isWholesale = this.buyerMode === 'wholesale';
+              return {
+                ...sp,
+                category: sp.category || 'Retail, FMCG & Wholesale',
+                moq: moq,
+                retailPrice: retailPrice,
+                wholesalePrice: wholesalePrice,
+                livePrice: isWholesale ? wholesalePrice : retailPrice,
+                defaultQty: isWholesale ? moq : 1,
+                affiliateName: custom && custom.affiliateName ? custom.affiliateName : 'Shop Direct'
+              };
+            })
+            .filter(sp => {
+              const catOk = this.marketCategoryFilter === 'ALL' || sp.category === this.marketCategoryFilter;
+              const searchOk = !q ||
+                (sp.name || '').toLowerCase().includes(q) ||
+                (sp.ownerShop || '').toLowerCase().includes(q) ||
+                (sp.category || '').toLowerCase().includes(q) ||
+                (sp.description || '').toLowerCase().includes(q);
+              return catOk && searchOk;
+            });
+        },
+
+        loginUser() {
+          const cleanPhone = String(this.loginForm.phone || '').replace(/\D/g, '');
+          if (cleanPhone.length !== 10) { this.loginError = '10-digit mobile number daalein.'; return; }
+          this.loginError = '';
+          this.user = { ...this.user, ...this.loginForm, phone: cleanPhone, loggedIn: true };
+          if (!this.shop.shopName) this.shop.shopName = this.loginForm.shopName;
+          if (!this.shop.phone) this.shop.phone = cleanPhone;
+          localStorage.setItem('qgd_user', JSON.stringify(this.user));
+          localStorage.setItem('qgd_shop', JSON.stringify(this.shop));
+          this.syncCustomerToAdmin();
+          this.showToast('Welcome to QUICK GO DIGITAL!');
+        },
+
+        logoutUser() { this.syncCustomerToAdmin(); this.user.loggedIn = false; localStorage.setItem('qgd_user', JSON.stringify(this.user)); },
+
+        handleProductImage(e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          this.compressImageFile(file, 600, (dataUrl) => { this.newProduct.image = dataUrl; });
+        },
+
+        addProduct() {
+          if (!this.newProduct.name || !this.newProduct.price) return;
+          this.currentProducts().unshift({
+            id: Date.now(), name: this.newProduct.name, price: Number(this.newProduct.price),
+            costPrice: Number(this.newProduct.costPrice) || 0, discountPct: Number(this.newProduct.discountPct) || 0,
+            category: this.newProduct.category || this.currentBusinessCategoryLabel(), unit: this.newProduct.unit || 'pc',
+            description: this.newProduct.description, image: this.newProduct.image, inStock: true
+          });
+          this.saveCatalogState(); this.syncCustomerToAdmin();
+          this.newProduct = { name: '', price: '', costPrice: '', discountPct: '', category: this.currentBusinessCategoryLabel(), unit: 'pc', description: '', image: '' };
+          this.showToast('Product added!');
+        },
+
+        filteredProducts() {
+          return this.currentProducts().filter(p => {
+            const matchCat = this.selectedCategory === 'ALL' || (p.category || 'General') === this.selectedCategory;
+            const matchStock = !this.onlyInStock || p.inStock !== false;
+            const q = this.searchQuery.toLowerCase();
+            const matchSearch = !q || (p.name || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q);
+            return matchCat && matchStock && matchSearch;
+          });
+        },
+
+        updatePrice(id, val) { const num = Number(val); if (isNaN(num) || num < 0) return; const p = this.currentProducts().find(x => x.id === id); if (p) { p.price = num; this.saveCatalogState(); this.showToast('Price updated'); } },
+        toggleStock(id) { const p = this.currentProducts().find(x => x.id === id); if (p) { p.inStock = p.inStock === false ? true : false; this.saveCatalogState(); } },
+        duplicateProduct(id) { const p = this.currentProducts().find(x => x.id === id); if (p) { this.currentProducts().unshift({ ...p, id: Date.now(), name: p.name + ' (Copy)' }); this.saveCatalogState(); this.showToast('Copied'); } },
+        deleteProduct(id) { this.catalogProducts[this.activeCatalogId] = this.currentProducts().filter(x => x.id !== id); this.saveCatalogState(); this.syncCustomerToAdmin(); this.showToast('Deleted'); },
+        openEditModal(item) { this.editModal = { open: true, id: item.id, name: item.name, price: item.price, discountPct: item.discountPct || 0, unit: item.unit || 'pc', description: item.description || '' }; },
+        saveEditModal() {
+          const list = this.currentProducts();
+          const idx = list.findIndex(x => x.id === this.editModal.id);
+          if (idx >= 0) { list[idx] = { ...list[idx], name: this.editModal.name, price: Number(this.editModal.price), discountPct: Number(this.editModal.discountPct) || 0, unit: this.editModal.unit, description: this.editModal.description }; this.saveCatalogState(); this.showToast('Updated'); }
+          this.editModal.open = false;
+        },
+
+        applyBulkPrice() {
+          const val = Number(this.bulkValue);
+          if (!val) return;
+          this.catalogProducts[this.activeCatalogId] = this.currentProducts().map(p => ({ ...p, price: this.bulkType === 'percent' ? Math.max(1, Math.round(p.price * (1 + val / 100))) : Math.max(1, Math.round(p.price + val)) }));
+          this.saveCatalogState();
+          this.showToast('Bulk price updated!');
+        },
+
+        addToCart(item) { const idx = this.cart.findIndex(c => c.id === item.id); if (idx >= 0) this.cart[idx].qty += 1; else this.cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1 }); localStorage.setItem('qgd_cart', JSON.stringify(this.cart)); this.showToast('Added to cart'); },
+        changeCartQty(id, delta) { const idx = this.cart.findIndex(c => c.id === id); if (idx >= 0) { this.cart[idx].qty += delta; if (this.cart[idx].qty <= 0) this.cart.splice(idx, 1); localStorage.setItem('qgd_cart', JSON.stringify(this.cart)); } },
+        removeFromCart(id) { this.cart = this.cart.filter(c => c.id !== id); localStorage.setItem('qgd_cart', JSON.stringify(this.cart)); },
+        cartCount() { return this.cart.reduce((s, c) => s + c.qty, 0); },
+        cartTotal() { return this.cart.reduce((s, c) => s + (c.price * c.qty), 0); },
+        totalOrdersAmount() { return this.orders.reduce((s, o) => s + (Number(o.total) || 0), 0); },
+
+        checkoutWhatsApp() {
+          if (this.cart.length === 0) return;
+          const total = this.cartTotal();
+          const lines = this.cart.map((c, i) => `${i + 1}. ${c.name} x${c.qty} = Rs.${c.price * c.qty}`);
+          const ord = { id: 'ORD_' + Date.now().toString().slice(-6), date: new Date().toLocaleString('en-IN'), items: [...this.cart], summary: this.cart.map(c => `${c.name} (x${c.qty})`).join(', '), total, status: 'Pending' };
+          this.orders.unshift(ord);
+          localStorage.setItem('qgd_orders', JSON.stringify(this.orders));
+          this.syncCustomerToAdmin();
+          const msg = encodeURIComponent(`*Order ${ord.id} — ${this.shop.shopName || 'QUICK GO DIGITAL'}*\n` + lines.join('\n') + `\n*Total: Rs. ${total}*`);
+          this.cart = []; localStorage.setItem('qgd_cart', '[]'); this.cartOpen = false;
+          window.open('https://wa.me/?text=' + msg, '_blank');
+        },
+
+        updateOrderStatus(id, status) { const o = this.orders.find(x => x.id === id); if (o) { o.status = status; localStorage.setItem('qgd_orders', JSON.stringify(this.orders)); this.showToast('Status: ' + status); } },
+        addBuyer() { if (!this.buyerForm.name) return; this.buyers.unshift({ id: 'BY_' + Date.now(), ...this.buyerForm }); localStorage.setItem('qgd_buyers', JSON.stringify(this.buyers)); this.syncCustomerToAdmin(); this.buyerForm = { name: '', phone: '', city: '', tag: 'Buyer', followUpNote: '' }; this.showToast('Buyer saved!'); },
+        deleteBuyer(id) { this.buyers = this.buyers.filter(x => x.id !== id); localStorage.setItem('qgd_buyers', JSON.stringify(this.buyers)); this.syncCustomerToAdmin(); },
+        addKhataEntry() { if (!this.khataForm.customerName || !this.khataForm.amount) return; this.khataEntries.unshift({ id: 'KH_' + Date.now(), customerName: this.khataForm.customerName, phone: this.khataForm.phone, type: this.khataForm.type, amount: Number(this.khataForm.amount), date: new Date().toLocaleString('en-IN') }); localStorage.setItem('qgd_khata', JSON.stringify(this.khataEntries)); this.khataForm = { customerName: '', phone: '', type: 'Udhar (Lena Hai)', amount: '' }; this.showToast('Khata added!'); },
+        deleteKhataEntry(id) { this.khataEntries = this.khataEntries.filter(x => x.id !== id); localStorage.setItem('qgd_khata', JSON.stringify(this.khataEntries)); },
+        netKhataDue() { return this.khataEntries.reduce((s, k) => s + (k.type.includes('Udhar') ? Number(k.amount || 0) : -Number(k.amount || 0)), 0); },
+        addExpense() { if (!this.expenseForm.title || !this.expenseForm.amount) return; this.expenses.unshift({ id: 'EX_' + Date.now(), title: this.expenseForm.title, amount: Number(this.expenseForm.amount), date: new Date().toLocaleDateString('en-IN') }); localStorage.setItem('qgd_expenses', JSON.stringify(this.expenses)); this.expenseForm = { title: '', amount: '' }; this.showToast('Expense added'); },
+        deleteExpense(id) { this.expenses = this.expenses.filter(x => x.id !== id); localStorage.setItem('qgd_expenses', JSON.stringify(this.expenses)); },
+        totalExpenses() { return this.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0); },
+        addTask() { if (!this.taskForm.worker || !this.taskForm.task) return; this.tasks.unshift({ id: 'TK_' + Date.now(), worker: this.taskForm.worker, task: this.taskForm.task, done: false }); localStorage.setItem('qgd_tasks', JSON.stringify(this.tasks)); this.taskForm = { worker: '', task: '' }; this.showToast('Task assigned'); },
+        toggleTaskStatus(id) { const t = this.tasks.find(x => x.id === id); if (t) { t.done = !t.done; localStorage.setItem('qgd_tasks', JSON.stringify(this.tasks)); } },
+
+        downloadOrderInvoicePDF(ord) {
+          if (!window.jspdf || !window.jspdf.jsPDF) return;
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF();
+          doc.setFontSize(16);
+          doc.text(String(this.shop.shopName || this.user.shopName || 'QUICK GO DIGITAL'), 14, 18);
+          doc.setFontSize(10);
+          doc.text('Invoice / Order ID: ' + ord.id + ' | Date: ' + ord.date, 14, 26);
+          doc.text('Customer: ' + (this.user.name || '-') + ' (+91 ' + (this.user.phone || '-') + ') | GST: ' + (this.user.gstin || 'N/A'), 14, 32);
+          let y = 45;
+          (ord.items || []).forEach((it, idx) => { doc.text(`${idx + 1}. ${it.name} — Qty: ${it.qty} x Rs.${it.price} = Rs.${it.qty * it.price}`, 14, y); y += 8; });
+          const subtotal = Number(ord.total) || 0;
+          const gstAmt = Math.round(subtotal * ((Number(this.invoiceSettings.gstPct) || 0) / 100));
+          const delAmt = Number(this.invoiceSettings.deliveryCharge) || 0;
+          doc.text(`Subtotal: Rs. ${subtotal} | GST: Rs. ${gstAmt} | Delivery: Rs. ${delAmt} | Grand Total: Rs. ${subtotal + gstAmt + delAmt}`, 14, y + 10);
+          doc.save(ord.id + '_Invoice.pdf');
+        },
+
+        saveFullProfile() { this.shop.phone = this.user.phone; localStorage.setItem('qgd_user', JSON.stringify(this.user)); localStorage.setItem('qgd_shop', JSON.stringify(this.shop)); this.syncCustomerToAdmin(); this.showToast('Profile saved!'); },
+
+        exportBackupJson() {
+          const payload = { uiLang: this.uiLang, setup: this.setup, selectedBusinessCategory: this.selectedBusinessCategory, wallet: this.wallet, user: this.user, shop: this.shop, catalogs: this.catalogs, catalogProducts: this.catalogProducts, orders: this.orders, buyers: this.buyers, referralLeads: this.referralLeads, khataEntries: this.khataEntries, expenses: this.expenses, tasks: this.tasks };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'QGD_Full_Backup.json'; a.click();
+        },
+
+        restoreBackupJson(e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const d = JSON.parse(ev.target.result);
+              Object.entries(d).forEach(([k, v]) => { if (k in this) { this[k] = v; localStorage.setItem('qgd_' + k, JSON.stringify(v)); } });
+              this.showToast('Backup restored!');
+            } catch (err) { this.showToast('Invalid JSON'); }
+          };
+          reader.readAsText(file);
+        },
+
+        shopShareText() { return `QGD Shop: ${this.shop.shopName || this.user.shopName} | Code: ${this.myReferralCode()} | +91 ${this.shop.phone || this.user.phone}`; },
+        shopQrUrl() { return 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(this.shopShareText()); },
+
+        downloadPwaFiles() {
+          const manifest = { name: this.shop.shopName || 'QUICK GO DIGITAL (QGD)', short_name: 'QGD Suite', start_url: './index.html', display: 'standalone', background_color: '#0f172a', theme_color: '#4f46e5', icons: [] };
+          const sw = "const CACHE='qgd-v1';self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./index.html'])))});self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))});";
+          const b1 = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+          const a1 = document.createElement('a'); a1.href = URL.createObjectURL(b1); a1.download = 'manifest.json'; a1.click();
+          const b2 = new Blob([sw], { type: 'application/javascript' });
+          const a2 = document.createElement('a'); a2.href = URL.createObjectURL(b2); a2.download = 'sw.js'; a2.click();
+          this.showToast('manifest.json & sw.js downloaded!');
+        },
+
+        generateCataloguePDF() {
+          if (!window.jspdf || !window.jspdf.jsPDF || this.currentProducts().length === 0) return;
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF();
+          doc.setFontSize(15);
+          doc.text(String((this.shop.shopName || this.user.shopName || 'QGD') + ' — ' + this.currentCatalogName()), 14, 16);
+          let y = 30;
+          this.currentProducts().forEach((p, idx) => {
+            doc.setFontSize(11);
+            doc.text(`${idx + 1}. ${p.name} — Rs. ${p.price} / ${p.unit || 'pc'}`, 14, y);
+            y += 10;
+          });
+          doc.save('QGD_Catalogue.pdf');
+        },
+
+        shareOnWhatsApp() {
+          const lines = this.currentProducts().map((p, i) => `${i + 1}. ${p.name} - Rs. ${p.price}`);
+          window.open('https://wa.me/?text=' + encodeURIComponent(`*${this.shop.shopName || 'QUICK GO DIGITAL'}*\n` + lines.join('\n')), '_blank');
+        }
+      };
+    }
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
